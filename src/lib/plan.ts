@@ -1,8 +1,10 @@
 // Gira+ Multi: Plan mode, a route from somewhere other than the phone's position. The starting point is picked like a
 // favourite's place (a search result, a favourite, a recent search, a station tapped on the map or a spot held on it),
 // then Gira+'s own planner works out the route from there: walking, or walk, ride and walk through the stations with
-// bikes and free docks right now. Leaving it (the X, clearing the destination, or a trip starting) hands the route back
-// to Gira+'s normal routing from the phone.
+// bikes and free docks right now. It's started from the "From…" button on Gira+'s times line (PlanChip.svelte) and shown
+// as a "From" line above Gira+'s search bar (PlanFrom.svelte), so the bar reads From / To. Leaving it (that line's X, or
+// a trip starting) hands the route back to Gira+'s normal routing from the phone. Clearing the destination keeps the
+// start, ready for another destination.
 import { get } from 'svelte/store';
 import { pick } from './favourites';
 import { planFrom } from './plan-origin';
@@ -38,10 +40,7 @@ planFrom.subscribe(from => {
 	following = from;
 	if (from) replan();
 });
-// Modal: a cleared destination or a trip starting ends the plan
-routeDestination.subscribe(destination => {
-	if (!destination && get(planFrom)) planFrom.set(null);
-});
+// A trip starting ends the plan
 currentTrip.subscribe(trip => {
 	if (trip && get(planFrom)) endPlan();
 });

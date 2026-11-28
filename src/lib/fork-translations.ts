@@ -357,6 +357,10 @@ export const forkTranslations = {
 		en: 'Resume route',
 		pt: 'Retomar rota',
 	},
+	multi_plan_from_button: {
+		en: 'From…',
+		pt: 'Partir de…',
+	},
 	multi_plan_live: {
 		en: 'Bikes and free docks as of {{time}}',
 		pt: 'Bicicletas e docas livres às {{time}}',

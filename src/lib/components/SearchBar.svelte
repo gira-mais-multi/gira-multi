@@ -34,7 +34,7 @@
 	import Favourites from '$lib/components/Favourites.svelte';
 	import FavouritePickLine from '$lib/components/FavouritePickLine.svelte';
 	import { favourites, holdToSave, pickPlaceholder, takePick, withoutFavourites } from '$lib/favourites';
-	import { hold } from '$lib/hold'; import { chooseStart } from '$lib/plan';
+	import { hold } from '$lib/hold'; import PlanFrom from '$lib/components/PlanFrom.svelte'; import PlanChip from '$lib/components/PlanChip.svelte';
 
 	interface Props {
 		/** Collapse into a round search button until tapped (landscape trips,
@@ -243,6 +243,7 @@
 
 <div class="flex flex-col items-start gap-2 pointer-events-none max-w-md">
 	<div class="flex flex-col w-full">
+		<PlanFrom /><!-- Gira+ Multi: Plan mode's "From" line, so the bar reads From / To -->
 		<!-- the pill keeps its full rounding; the route summary strip slides out
 		from behind it (z-below), reading as a second attached layer. Collapsed,
 		it morphs into a round button aligned with the other floating ones. The
@@ -331,7 +332,7 @@
 							{:else if lastRoute}
 								<!-- during a trip the TripStatus HUD already shows this information -->
 								{@const route = lastRoute}
-								<div class="flex items-center gap-1 h-10 px-4 text-info text-sm font-semibold" use:hold={() => { chooseStart(); focusSearchBar(''); }}><!-- Gira+ Multi: hold to plan from elsewhere -->
+								<div class="flex items-center gap-1 h-10 px-4 text-info text-sm font-semibold">
 									{#each route.legs as leg, i}
 										{#if i > 0}
 											<IconChevronRight class="text-label shrink-0" size="14" stroke="2.5" />
@@ -345,6 +346,7 @@
 									{/each}
 									<span class="text-label font-medium ml-1">·</span>
 									<span class="ml-1">{formatTime(new Date(Date.now() + route.totalDuration * 1000))}</span>
+									<PlanChip /><!-- Gira+ Multi: plan from elsewhere -->
 								</div>
 							{/if}
 						</div>

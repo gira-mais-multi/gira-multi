@@ -75,13 +75,20 @@ describe('Plan mode', () => {
 		expect(get(currentRoute)?.origin).toEqual({ lat: 38.70, lng: -9.14 });
 	});
 
-	it('ends when the destination is cleared or a trip starts', async () => {
+	it('keeps its start when the destination is cleared, for the next one', async () => {
 		planFrom.set(home);
 		routeDestination.set(destination);
 		await settle();
 		routeDestination.set(null);
-		expect(get(planFrom)).toBeNull();
+		await settle();
+		expect(get(planFrom)).toEqual(home);
+		const other = { type: 'location' as const, lat: 38.72, lng: -9.13, name: 'Saldanha' };
+		routeDestination.set(other);
+		await settle();
+		expect(get(currentRoute)?.origin).toEqual({ lat: 38.75, lng: -9.15 });
+	});
 
+	it('ends when a trip starts', async () => {
 		routeDestination.set(destination);
 		planFrom.set(home);
 		await settle();
