@@ -15,6 +15,7 @@ type Trip = Parameters<typeof currentTrip.set>[0];
 
 describe('a trip\'s landscape', () => {
 	beforeEach(() => {
+		vi.useFakeTimers();
 		currentTrip.set(null);
 		mocks.locks.length = 0;
 		mocks.orientation = 'portrait-primary';
@@ -43,6 +44,30 @@ describe('a trip\'s landscape', () => {
 		expect(get(heldOrientation)).toBe('portrait-primary');
 		rotateHeld();
 		expect(get(heldOrientation)).toBe('landscape-secondary');
+	});
+
+	it("holds the trip's orientation again when Android rebuilt the app mid-trip", () => {
+		currentTrip.set({ code: 'T1' } as Trip);
+		mocks.orientation = 'landscape-secondary';
+		orientationChanged();
+		// the rebuilt app starts with nothing held and upright, the same trip running
+		heldOrientation.set(null);
+		currentTrip.set(null);
+		localStorage.setItem('multi/tripOrientation', JSON.stringify({ code: 'T1', held: 'landscape-secondary', lastLandscape: 'landscape-secondary' }));
+		mocks.orientation = 'portrait-primary';
+		mocks.locks.length = 0;
+		currentTrip.set({ code: 'T1' } as Trip);
+		vi.advanceTimersByTime(500);
+		expect(get(heldOrientation)).toBe('landscape-secondary');
+		expect(mocks.locks).toEqual(['landscape-secondary']);
+	});
+
+	it('looks only when a trip starts, not on every trip update', () => {
+		currentTrip.set({ code: 'T1' } as Trip);
+		currentTrip.set({ code: 'T1', distance: 5 } as unknown as Trip);
+		mocks.orientation = 'landscape-primary';
+		vi.advanceTimersByTime(500);
+		expect(mocks.locks).toEqual(['landscape-primary']);
 	});
 
 	it('holds nothing outside a trip, and lets go when the trip ends', () => {

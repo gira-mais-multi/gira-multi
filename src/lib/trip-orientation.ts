@@ -3,7 +3,8 @@
 // mount its rotate button is hard to bring up. So the first time a trip's screen turns to landscape, the app holds
 // that orientation until the trip ends, and a rotate button on the trip screen (TripRotate.svelte) switches between
 // landscape and portrait from then on (Android shows no rotate button of its own while an app holds its orientation).
-// Gira+'s own upright lock takes over again when the trip ends.
+// Gira+'s own upright lock takes over again when the trip ends. The hold is kept with the trip's code, so it comes back
+// if Android rebuilds the app mid-trip (the camera can push it out of memory). Android only: the fork is Android-only.
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { ScreenOrientation } from '@capacitor/screen-orientation';
@@ -22,15 +23,37 @@ function currentOrientation(): string {
 	return globalThis.screen?.orientation?.type ?? (globalThis.innerWidth > globalThis.innerHeight ? 'landscape-primary' : 'portrait-primary');
 }
 
+const android = () => Capacitor.getPlatform() === 'android';
+const SAVED_KEY = 'multi/tripOrientation';
+
+type Saved = { code: string, held: HeldOrientation, lastLandscape: HeldOrientation };
+function saved(): Saved | null {
+	try {
+		return JSON.parse(localStorage.getItem(SAVED_KEY) ?? 'null');
+	} catch {
+		return null;
+	}
+}
+function save(value: Saved | null) {
+	try {
+		if (value) localStorage.setItem(SAVED_KEY, JSON.stringify(value));
+		else localStorage.removeItem(SAVED_KEY);
+	} catch {
+		// private mode: the hold just isn't kept across a rebuild
+	}
+}
+
 function hold(orientation: HeldOrientation) {
 	heldOrientation.set(orientation);
 	if (orientation.startsWith('landscape')) lastLandscape = orientation;
-	if (Capacitor.getPlatform() === 'android') void ScreenOrientation.lock({ orientation }).catch(() => {});
+	const code = get(currentTrip)?.code;
+	if (code) save({ code, held: orientation, lastLandscape });
+	void ScreenOrientation.lock({ orientation }).catch(() => {});
 }
 
 /** During a trip, the first turn to landscape is held. */
 export function orientationChanged() {
-	if (get(currentTrip) === null || get(heldOrientation) !== null) return;
+	if (!android() || get(currentTrip) === null || get(heldOrientation) !== null) return;
 	const orientation = currentOrientation();
 	if (orientation.startsWith('landscape')) hold(orientation as HeldOrientation);
 }
@@ -42,13 +65,30 @@ export function rotateHeld() {
 }
 
 globalThis.screen?.orientation?.addEventListener('change', orientationChanged);
-// Gira+ unlocks the orientation as the trip screen opens; look once that's done (the app may already be sideways)
+// Gira+ unlocks the orientation as the trip screen opens; look once that's done (the app may already be sideways, or
+// hold this trip's orientation again after a rebuild). Only when a trip starts: the trip store updates every second.
+let tripStart: ReturnType<typeof setTimeout> | undefined;
+let inTrip = false;
 currentTrip.subscribe(trip => {
-	if (trip === null) heldOrientation.set(null);
-	else setTimeout(orientationChanged, 500);
+	if (trip === null) {
+		inTrip = false;
+		clearTimeout(tripStart);
+		heldOrientation.set(null);
+		save(null);
+		return;
+	}
+	if (inTrip) return;
+	inTrip = true;
+	tripStart = setTimeout(() => {
+		const before = saved();
+		if (android() && before && before.code === get(currentTrip)?.code && get(heldOrientation) === null) {
+			lastLandscape = before.lastLandscape;
+			hold(before.held);
+		} else orientationChanged();
+	}, 500);
 });
 // The hold is the activity's; set it again on coming back in case Android rebuilt the activity meanwhile
-if (Capacitor.getPlatform() === 'android') {
+if (android()) {
 	void App.addListener('resume', () => {
 		const held = get(heldOrientation);
 		if (held) void ScreenOrientation.lock({ orientation: held }).catch(() => {});
