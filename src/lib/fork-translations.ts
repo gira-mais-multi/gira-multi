@@ -49,6 +49,10 @@ export const forkTranslations = {
 		en: 'Main',
 		pt: 'Principal',
 	},
+	multi_trip_rotate: {
+		en: 'Rotate the screen',
+		pt: 'Rodar o ecrã',
+	},
 	multi_trip_running_label: {
 		en: 'Trip running',
 		pt: 'Viagem a decorrer',

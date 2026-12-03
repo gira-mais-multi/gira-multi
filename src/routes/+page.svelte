@@ -33,6 +33,7 @@
 	import AccountPickerHost from '$lib/components/AccountPickerHost.svelte';
 	import FavouritesHost, { closeFavouriteSheet } from '$lib/components/FavouritesHost.svelte';
 	import TripAccountButton from '$lib/components/TripAccountButton.svelte';
+	import TripRotate from '$lib/components/TripRotate.svelte'; // Gira+ Multi: keeps a trip's landscape
 	import AccountSwipe from '$lib/components/AccountSwipe.svelte';
 	import AccountMenu from '$lib/components/AccountMenu.svelte';
 	import DockCheck from '$lib/components/DockCheck.svelte';
@@ -116,6 +117,7 @@
 		<Floating left={tripStatusWidth + 20} y={innerHeight} bottom offset={20}>
 			<TripAccountButton />
 		</Floating>
+		<Floating right={20} y={innerHeight} bottom offset={80}><TripRotate /></Floating><!-- Gira+ Multi: above the location button -->
 	{:else}
 		<StationMenu bind:posTop={stationMenuPos} bind:anchorTop={stationMenuAnchor} bind:height={menuHeight} />
 		{#if $tripRating.currentRating != null && $networkStatus && $dockCheck?.kind !== 'ended'}
