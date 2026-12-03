@@ -12,11 +12,13 @@ Object.defineProperty(globalThis.screen, 'orientation', { configurable: true, va
 const { heldOrientation, orientationChanged, rotateHeld } = await import('$lib/trip-orientation');
 const { currentTrip } = await import('$lib/trip');
 type Trip = Parameters<typeof currentTrip.set>[0];
+const KEY = 'multi/tripOrientation';
 
 describe('a trip\'s landscape', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
 		currentTrip.set(null);
+		localStorage.removeItem(KEY);
 		mocks.locks.length = 0;
 		mocks.orientation = 'portrait-primary';
 	});
@@ -46,25 +48,43 @@ describe('a trip\'s landscape', () => {
 		expect(get(heldOrientation)).toBe('landscape-secondary');
 	});
 
-	it("holds the trip's orientation again when Android rebuilt the app mid-trip", () => {
+	it("holds the trip's orientation again when Android rebuilt the app mid-trip", async () => {
 		currentTrip.set({ code: 'T1' } as Trip);
 		mocks.orientation = 'landscape-secondary';
 		orientationChanged();
-		// the rebuilt app starts with nothing held and upright, the same trip running
-		heldOrientation.set(null);
-		currentTrip.set(null);
-		localStorage.setItem('multi/tripOrientation', JSON.stringify({ code: 'T1', held: 'landscape-secondary', lastLandscape: 'landscape-secondary' }));
+		// the rebuilt app: fresh modules, upright, and no trip until Gira+ reads it back from the server
+		vi.resetModules();
+		const fresh = await import('$lib/trip-orientation');
+		const freshTrip = (await import('$lib/trip')).currentTrip;
 		mocks.orientation = 'portrait-primary';
 		mocks.locks.length = 0;
-		currentTrip.set({ code: 'T1' } as Trip);
+		freshTrip.set({ code: 'T1' } as Trip);
 		vi.advanceTimersByTime(500);
-		expect(get(heldOrientation)).toBe('landscape-secondary');
+		expect(get(fresh.heldOrientation)).toBe('landscape-secondary');
 		expect(mocks.locks).toEqual(['landscape-secondary']);
+	});
+
+	it('saves a hold taken before the trip had its code', () => {
+		currentTrip.set({ code: '' } as Trip);
+		mocks.orientation = 'landscape-primary';
+		orientationChanged();
+		expect(localStorage.getItem(KEY)).toBeNull();
+		currentTrip.set({ code: 'T2' } as Trip);
+		expect(JSON.parse(localStorage.getItem(KEY) ?? 'null')).toMatchObject({ code: 'T2', held: 'landscape-primary' });
+	});
+
+	it('drops a hold left from a trip that ended while the app was closed', () => {
+		localStorage.setItem(KEY, JSON.stringify({ code: 'OLD', held: 'landscape-primary', lastLandscape: 'landscape-primary' }));
+		currentTrip.set({ code: 'T3' } as Trip);
+		vi.advanceTimersByTime(500);
+		expect(get(heldOrientation)).toBeNull();
+		expect(localStorage.getItem(KEY)).toBeNull();
 	});
 
 	it('looks only when a trip starts, not on every trip update', () => {
 		currentTrip.set({ code: 'T1' } as Trip);
 		currentTrip.set({ code: 'T1', distance: 5 } as unknown as Trip);
+		expect(vi.getTimerCount()).toBe(1);
 		mocks.orientation = 'landscape-primary';
 		vi.advanceTimersByTime(500);
 		expect(mocks.locks).toEqual(['landscape-primary']);

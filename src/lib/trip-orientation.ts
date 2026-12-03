@@ -27,6 +27,8 @@ const android = () => Capacitor.getPlatform() === 'android';
 const SAVED_KEY = 'multi/tripOrientation';
 
 type Saved = { code: string, held: HeldOrientation, lastLandscape: HeldOrientation };
+/** The trip code the hold was last saved for, so a code that arrives later gets it saved once. */
+let savedCode: string | null = null;
 function saved(): Saved | null {
 	try {
 		return JSON.parse(localStorage.getItem(SAVED_KEY) ?? 'null');
@@ -35,6 +37,7 @@ function saved(): Saved | null {
 	}
 }
 function save(value: Saved | null) {
+	savedCode = value?.code ?? null;
 	try {
 		if (value) localStorage.setItem(SAVED_KEY, JSON.stringify(value));
 		else localStorage.removeItem(SAVED_KEY);
@@ -67,24 +70,34 @@ export function rotateHeld() {
 globalThis.screen?.orientation?.addEventListener('change', orientationChanged);
 // Gira+ unlocks the orientation as the trip screen opens; look once that's done (the app may already be sideways, or
 // hold this trip's orientation again after a rebuild). Only when a trip starts: the trip store updates every second.
+// The app starts with no trip until Gira+ reads it back, so the saved hold is only dropped when a running trip ends.
 let tripStart: ReturnType<typeof setTimeout> | undefined;
 let inTrip = false;
 currentTrip.subscribe(trip => {
 	if (trip === null) {
+		if (inTrip) save(null);
 		inTrip = false;
 		clearTimeout(tripStart);
 		heldOrientation.set(null);
-		save(null);
 		return;
 	}
-	if (inTrip) return;
+	if (inTrip) {
+		// A trip just started has no code until VAIMOO confirms it; save a hold taken before then once the code arrives
+		const held = get(heldOrientation);
+		if (held && trip.code && savedCode !== trip.code) save({ code: trip.code, held, lastLandscape });
+		return;
+	}
 	inTrip = true;
 	tripStart = setTimeout(() => {
 		const before = saved();
-		if (android() && before && before.code === get(currentTrip)?.code && get(heldOrientation) === null) {
+		const code = get(currentTrip)?.code;
+		if (android() && before && before.code === code && get(heldOrientation) === null) {
 			lastLandscape = before.lastLandscape;
 			hold(before.held);
-		} else orientationChanged();
+			return;
+		}
+		if (before && code && before.code !== code) save(null); // left from a trip that ended while the app was closed
+		orientationChanged();
 	}, 500);
 });
 // The hold is the activity's; set it again on coming back in case Android rebuilt the activity meanwhile
