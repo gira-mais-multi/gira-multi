@@ -243,8 +243,11 @@ export const favouriteLabel = derived(t, text => (f: Favourite) => f.kind === 'h
  * the map, or a spot held on the map (map-pick.ts); none of these starts a route while choosing. It lasts until a
  * pick, the reminder's X or Cancel, the back button, or a long time in the background (FavouritesHost).
  */
-export type Pick = { kind: SlotKind | 'add' } | { kind: 'move', favourite: Favourite } | { kind: 'from' };
+export type Pick = { kind: SlotKind | 'add' } | { kind: 'move', favourite: Favourite } | { kind: 'from', onMap?: boolean };
 export const pick = writable<Pick | null>(null);
+
+/** Whether Gira+'s search is open (SearchBar.svelte keeps this up to date). */
+export const searchOpen = writable(false);
 
 /** The search bar's placeholder while picking, else null. */
 export const pickPlaceholder = derived([pick, favouriteLabel, t], ([current, label, text]) => {
@@ -331,6 +334,15 @@ export function takeMapSpot(lat: number, lng: number): boolean {
 	if (!current) return false;
 	pick.set(null);
 	lastPickAt = Date.now();
+	if (current.kind === 'from') {
+		// The route needn't wait for the start's address
+		const start = { type: 'location' as const, lat, lng, name: get(t)('selected_location') };
+		planFrom.set(start);
+		void reverseGeocode({ lat, lng }).then(name => {
+			if (name && get(planFrom) === start) planFrom.set({ ...start, name });
+		}).catch(() => {});
+		return true;
+	}
 	// The address gets a few seconds, then the coordinates name the place
 	void Promise.race([reverseGeocode({ lat, lng }), new Promise<null>(resolve => setTimeout(() => resolve(null), ADDRESS_WAIT_MS))])
 		.catch(() => null)

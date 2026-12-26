@@ -4,7 +4,7 @@
 // tapping a station picks the station, and a tap on an empty spot only nudges the reminder; none of them starts a
 // route. With a route showing outside a trip, tapping a station only opens it (the route stays), and holding a station
 // makes it the destination. Called from one-line hooks in Gira+'s Map.svelte.
-import { favouriteNotice, favouriteSheetOpen, pickBusy, pickNudge, takeMapSpot, takePick } from './favourites';
+import { favouriteNotice, favouriteSheetOpen, pick, pickBusy, pickNudge, takeMapSpot, takePick } from './favourites';
 import { HOLD_MS, MOVE_TOLERANCE_PX, swallowReleaseClick } from './hold';
 import { reverseGeocode } from './geocoding';
 import { selectedStation, stations } from './map.svelte';
@@ -214,9 +214,28 @@ export function pickStation(serial: string): boolean {
 	return true;
 }
 
-/** A tap on an empty spot while choosing: no pin, no route; the reminder nudges instead. */
-export function pickTap(): boolean {
+/** How long a tap waits for a second one, which zooms the map instead (Gira+'s own pin drop waits as long). */
+export const DOUBLE_TAP_MS = 300;
+
+/**
+ * A tap on an empty spot while choosing: no pin, no route; the reminder nudges instead. "Choose on the map" for a
+ * route's start is asked for, so there the tap picks the spot.
+ */
+export function pickTap(tap?: maplibregl.MapMouseEvent): boolean {
 	if (!pickBusy()) return false;
-	pickNudge.update(n => n + 1);
+	const choosing = get(pick);
+	if (!tap || choosing?.kind !== 'from' || !choosing.onMap) {
+		pickNudge.update(n => n + 1);
+		return true;
+	}
+	const { target: map, lngLat: { lng, lat } } = tap;
+	const cancel = () => clearTimeout(timer);
+	const timer = setTimeout(() => {
+		map.off('dblclick', cancel);
+		if (get(pick) !== choosing) return;
+		takeMapSpot(lat, lng);
+		showPin(map, lng, lat, PIN_HANDOVER_MS);
+	}, DOUBLE_TAP_MS);
+	map.once('dblclick', cancel);
 	return true;
 }

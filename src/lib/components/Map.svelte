@@ -392,7 +392,7 @@
 			following.set(false);
 		});
 		map.on('click', e => {
-			if (pickTap()) return; // Gira+ Multi: choosing a favourite's place
+			if (pickTap(e)) return; // Gira+ Multi: choosing a favourite's place
 			const features = map.queryRenderedFeatures(e.point, { layers: STATION_LAYERS });
 			if (features.length > 0) return;
 			if (get(selectedStation) != null) {

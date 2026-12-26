@@ -369,25 +369,25 @@ export const forkTranslations = {
 		en: 'Resume route',
 		pt: 'Retomar rota',
 	},
-	multi_plan_from_button: {
-		en: 'From…',
-		pt: 'Partir de…',
-	},
-	multi_plan_live: {
-		en: 'Bikes and free docks as of {{time}}',
-		pt: 'Bicicletas e docas livres às {{time}}',
-	},
-	multi_plan_back: {
-		en: 'Back to your location',
-		pt: 'Voltar à sua localização',
-	},
-	multi_plan_picking: {
-		en: 'Choosing where to start',
-		pt: 'A escolher o ponto de partida',
-	},
 	multi_plan_pick_placeholder: {
-		en: 'Search for the starting point',
-		pt: 'Pesquisar o ponto de partida',
+		en: 'Starting point',
+		pt: 'Ponto de partida',
+	},
+	multi_plan_here: {
+		en: 'Your location',
+		pt: 'A sua localização',
+	},
+	multi_plan_on_map: {
+		en: 'Choose on the map',
+		pt: 'Escolher no mapa',
+	},
+	multi_plan_tap_map: {
+		en: 'Tap the map',
+		pt: 'Toque no mapa',
+	},
+	multi_plan_to: {
+		en: 'To {{name}}',
+		pt: 'Para {{name}}',
 	},
 	multi_dock_notes_done: {
 		en: 'Done',

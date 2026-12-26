@@ -20,7 +20,7 @@
 	import { currentRoute, routeDestination } from '$lib/routing';
 	import { currentTrip } from '$lib/trip';
 	import { dismissSearchBar, focusSearchBar } from '$lib/components/SearchBar.svelte';
-	import { favouriteLabel, favouriteMenu, favouriteNotice, favouriteSheetOpen, pick, type FavouriteMenuRequest } from '$lib/favourites';
+	import { favouriteLabel, favouriteMenu, favouriteNotice, favouriteSheetOpen, pick, searchOpen, type FavouriteMenuRequest } from '$lib/favourites';
 	import { t } from '$lib/translations';
 	import IconCircleCheck from '@tabler/icons-svelte/icons/circle-check';
 	import { fly } from 'svelte/transition';
@@ -72,12 +72,20 @@
 		let leftAt: number | null = null;
 		// Choosing starts with the map clear (an open station sheet would hide it and swallow the hold), and ends when a
 		// trip starts or ends, so a hold meant as "go there" on the next ride can't move a favourite
-		// The search opens empty (or takes what's typed) for the choice, so it gets the destination's name back after it
+		// The search opens empty for the choice (or takes what's typed), so it gets the destination's name back after it
+		const showDestination = () => focusSearchBar($routeDestination?.name ?? '', false);
 		let choosing = false;
 		const stopPickWatch = pick.subscribe(current => {
 			if (current) selectedStation.set(null);
-			else if (choosing) focusSearchBar($routeDestination?.name ?? '', false);
+			else if (choosing) showDestination();
 			choosing = current !== null;
+		});
+		// With a route showing, the search opens empty too, so the favourites and recents are there to change the
+		// destination. Closed without choosing, the destination's name is back and a start left unchosen stays as it was
+		const stopSearchWatch = searchOpen.subscribe(open => {
+			if (open) return $routeDestination ? focusSearchBar('', false) : undefined;
+			if ($pick?.kind === 'from' && !$pick.onMap) cancelPick();
+			if ($routeDestination) showDestination();
 		});
 		// Logged out: nothing left to choose or save over the login screen
 		const stopTokenWatch = token.subscribe(session => {
@@ -98,6 +106,7 @@
 		return () => {
 			close = null;
 			stopPickWatch();
+			stopSearchWatch();
 			stopTokenWatch();
 			stopTripWatch();
 			listener.then(l => l?.remove());

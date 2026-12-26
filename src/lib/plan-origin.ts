@@ -11,11 +11,15 @@ export function planning() {
 	return get(planFrom) !== null;
 }
 
+type Start = SearchHistoryEntry | null;
+/** Whether two starts are the same spot, whatever they're called. */
+export const sameStart = (a: Start, b: Start) => a?.lat === b?.lat && a?.lng === b?.lng;
+
 /** The start the planner last read, to tell a route from a start that changed while it was being worked out. */
-let usedStart: SearchHistoryEntry | null = null;
+let usedStart: Start = null;
 
 /** True when the start changed since the planner read it, so what it's working out is no longer the route asked for. */
-export const planStartChanged = () => get(planFrom) !== usedStart;
+export const planStartChanged = () => !sameStart(get(planFrom), usedStart);
 
 /** The phone's position as Gira+'s planner reads it, or the plan's starting point standing in for it. */
 export function withPlanOrigin<T extends { coords: { latitude: number, longitude: number } }>(position: T | null): T | null {

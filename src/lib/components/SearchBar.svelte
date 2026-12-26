@@ -33,8 +33,8 @@
 	// Gira+ Multi: favourites on top of the list; holding a row saves it
 	import Favourites from '$lib/components/Favourites.svelte';
 	import FavouritePickLine from '$lib/components/FavouritePickLine.svelte';
-	import { favourites, holdToSave, pickPlaceholder, takePick, withoutFavourites } from '$lib/favourites';
-	import { hold } from '$lib/hold'; import PlanFrom from '$lib/components/PlanFrom.svelte'; import PlanChip from '$lib/components/PlanChip.svelte';
+	import { cancelPick, favourites, holdToSave, pickPlaceholder, searchOpen, takePick, withoutFavourites } from '$lib/favourites';
+	import { hold } from '$lib/hold'; import PlanFrom from '$lib/components/PlanFrom.svelte';
 
 	interface Props {
 		/** Collapse into a round search button until tapped (landscape trips,
@@ -58,6 +58,7 @@
 		input?.focus();
 	}
 	focus = (text, open) => { if (text !== undefined) { query = text; results = null; stationResults = []; } if (open) expand(); };
+	$effect(() => searchOpen.set(focused));
 	const recents = $derived(withoutFavourites($searchHistory, $favourites));
 	const showingHistory = $derived(focused && query.trim().length < 2); // Gira+ Multi: the favourites row always shows
 	const showingResults = $derived(focused && (results != null || stationResults.length > 0 || showingHistory));
@@ -187,6 +188,7 @@
 	}
 
 	function clear() {
+		if (cancelPick() || (focused && $routeDestination != null)) return void dismiss?.(); // Gira+ Multi: in the open search, the X only closes it; the route stays
 		clearTimeout(debounce);
 		// The subscription below also does this, but only when a destination was
 		// set — clearing an unsubmitted query must not depend on it
@@ -243,7 +245,7 @@
 
 <div class="flex flex-col items-start gap-2 pointer-events-none max-w-md">
 	<div class="flex flex-col w-full">
-		<PlanFrom /><!-- Gira+ Multi: Plan mode's "From" line, so the bar reads From / To -->
+		<PlanFrom /><!-- Gira+ Multi: where the route starts, so the bar reads start / destination -->
 		<!-- the pill keeps its full rounding; the route summary strip slides out
 		from behind it (z-below), reading as a second attached layer. Collapsed,
 		it morphs into a round button aligned with the other floating ones. The
@@ -346,7 +348,6 @@
 									{/each}
 									<span class="text-label font-medium ml-1">·</span>
 									<span class="ml-1">{formatTime(new Date(Date.now() + route.totalDuration * 1000))}</span>
-									<PlanChip /><!-- Gira+ Multi: plan from elsewhere -->
 								</div>
 							{/if}
 						</div>

@@ -4,6 +4,7 @@
 	// with their own icon. Empty Home and Work slots and "Add" start a pick in the search. Tap goes there like a recent
 	// search; press and hold edits (or hides an empty slot).
 	import StationCard from '$lib/components/StationCard.svelte';
+	import PlanStart from '$lib/components/PlanStart.svelte';
 	import FavouriteIcon, { SLOT_ICONS, SLOT_ICONS_FILLED } from '$lib/components/FavouriteIcon.svelte';
 	import { emptySlots, favouriteLabel, favouriteMenu, hideSlot, pick, sortedFavourites, takePick, type Favourite, type SlotKind } from '$lib/favourites';
 	import { hold } from '$lib/hold';
@@ -31,7 +32,7 @@
 	 */
 	function go(favourite: Favourite) {
 		const destination = favourite.destination;
-		if (takePick(destination)) return dismissSearchBar(); // choosing Plan mode's starting point
+		if (takePick({ ...destination, name: $favouriteLabel(favourite) })) return dismissSearchBar(); // choosing a route's start: "Home" says more than its address
 		const station = destination.type === 'station' && stations.value.find(s => s.serialNumber === destination.stationSerial && s.assetStatus === 'active');
 		selectedStation.set(station && $currentTrip === null ? station.serialNumber : null); // no station menu during a trip
 		if (station) routeDestination.set({ type: 'station', lat: station.latitude, lng: station.longitude, name: station.name, stationSerial: station.serialNumber });
@@ -71,6 +72,7 @@
 
 <!-- While choosing where a plan starts, the saved places can be it; Home, Work and Add can't be set meanwhile -->
 {#if !$pick || $pick.kind === 'from'}
+	{#if $pick}<PlanStart />{/if}
 	<div bind:this={row} onscroll={measure} class="flex overflow-x-auto px-2.5 pt-1 pb-3 snap-x snap-proximity overscroll-x-contain"
 		style:scrollbar-width="none" style:mask-image={more ? fade : undefined} style:-webkit-mask-image={more ? fade : undefined}>
 		{#each $sortedFavourites as favourite (favourite.id)}

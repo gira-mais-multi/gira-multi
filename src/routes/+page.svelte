@@ -41,6 +41,7 @@
 	import { closeAccountMenu } from '$lib/account-menu';
 	import { closeTopDialog } from '$lib/dialog-back';
 	import { tripBack } from '$lib/trip-guard';
+	import { planLineHeight } from '$lib/plan';
 
 	let backListener: PluginListenerHandle;
 	let innerHeight = $state(0);
@@ -51,7 +52,7 @@
 	// The search bar's anchor and, for the map's padding, the bottom edge of its
 	// UI (anchor + Floating offset + the bar's extent)
 	let searchBarY = $derived(Math.max(tripStatusHeight + 16, $safeInsets.top));
-	let searchBarBottom = $derived(searchBarY + 4 + SEARCH_BAR_EXTENT_px);
+	let searchBarBottom = $derived(searchBarY + 4 + SEARCH_BAR_EXTENT_px + $planLineHeight); // Gira+ Multi: and the route's start line
 	let profileOpen = $state(false);
 	let locationPermission = $state(false);
 
@@ -126,7 +127,7 @@
 		{/if}
 	{/if}
 
-	<DockCheck top={searchBarBottom + 12} left={tripStatusWidth} />
+	<DockCheck top={searchBarBottom + 28} left={tripStatusWidth} /><!-- below the trip's support button -->
 
 	{#if !$networkStatus}
 		<NetworkWarning {tripStatusHeight} {tripStatusWidth} />

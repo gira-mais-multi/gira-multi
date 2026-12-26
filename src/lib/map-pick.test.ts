@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import { favourites, favouriteSheetOpen, pick, resetFavouritesForTest } from '$lib/favourites';
 import { stations, type StationInfo } from '$lib/map.svelte';
-import { AFTER_TAP_MS, PIN_AFTER_SAVE_MS, pickHold, pickStation, pickTap, tapKeepsRoute, watchMapHold } from '$lib/map-pick';
+import { AFTER_TAP_MS, DOUBLE_TAP_MS, PIN_AFTER_SAVE_MS, pickHold, pickStation, pickTap, tapKeepsRoute, watchMapHold } from '$lib/map-pick';
 import { selectedStation } from '$lib/map.svelte';
+import { planFrom } from '$lib/plan-origin';
 import { routeDestination } from '$lib/routing';
 import { HOLD_MS } from '$lib/hold';
 import { currentTrip, type ActiveTrip } from '$lib/trip';
+import { appSettings } from '$lib/settings';
 import type maplibregl from 'maplibre-gl';
 
 vi.mock('$lib/geocoding', () => ({ reverseGeocode: vi.fn(async () => null) }));
@@ -41,6 +43,34 @@ describe('choosing a favourite\'s place on the map', () => {
 		// the release of the same gesture is swallowed, so it can't drop a pin or open the station
 		expect(pickTap()).toBe(true);
 		expect(pickStation('sodre')).toBe(true);
+	});
+
+	it('a tap picks a route\'s start once "Choose on the map" was asked for, and a double tap still zooms', () => {
+		vi.useFakeTimers({ now: Date.now() + 60_000 });
+		try {
+			appSettings.set({ locale: 'pt' } as never);
+			let dblclick = () => {};
+			const map = { once: (_event: string, listener: () => void) => dblclick = listener, off: () => {}, getSource: () => undefined, addSource: () => {}, addLayer: () => {} };
+			const tap = { target: map, lngLat: { lng: -9.12, lat: 38.73 } } as unknown as maplibregl.MapMouseEvent;
+			planFrom.set(null);
+			pick.set({ kind: 'from' }); // the search is open: a tap only closes it
+			expect(pickTap(tap)).toBe(true);
+			vi.advanceTimersByTime(DOUBLE_TAP_MS);
+			expect(get(planFrom)).toBeNull();
+
+			pick.set({ kind: 'from', onMap: true });
+			pickTap(tap);
+			dblclick();
+			vi.advanceTimersByTime(DOUBLE_TAP_MS);
+			expect(get(planFrom)).toBeNull();
+			pickTap(tap);
+			vi.advanceTimersByTime(DOUBLE_TAP_MS);
+			expect(get(planFrom)).toMatchObject({ lat: 38.73, lng: -9.12 });
+			expect(get(pick)).toBeNull();
+		} finally {
+			planFrom.set(null);
+			vi.useRealTimers();
+		}
 	});
 
 	it('leaves the map alone when not choosing', () => {

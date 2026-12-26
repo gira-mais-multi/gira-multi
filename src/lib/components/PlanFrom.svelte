@@ -1,21 +1,21 @@
 <script lang="ts">
-	// Gira+ Multi: Plan mode's "From" line, on top of Gira+'s search pill while a start other than the phone's position
-	// is chosen, so the bar reads From / To: the start (tap it to choose another), the time the stations' bikes and
-	// free docks were read (live counts, not a forecast), and an X back to the phone's position. It hangs behind the
-	// pill the way Gira+'s times strip hangs below it, so the two read as one card. One hook line in SearchBar.svelte.
+	// Gira+ Multi: where the route starts, as a line on top of Gira+'s search pill whenever a route shows outside a trip,
+	// so the bar reads start / destination like any maps app. Tapping it chooses another start: the pill then moves up
+	// to take the start, with the destination under it (FavouritePickLine.svelte). While the start is being chosen on
+	// the map, the line says how. It hangs behind the pill the way Gira+'s times strip hangs below it, so they read as
+	// one card. One hook line in SearchBar.svelte.
 	import { focusSearchBar } from '$lib/components/SearchBar.svelte';
-	import { pick } from '$lib/favourites';
-	import { chooseStart, endPlan, planFrom } from '$lib/plan';
-	import { currentRoute, routeDestination } from '$lib/routing';
+	import { cancelPick, pick } from '$lib/favourites';
+	import { chooseStart, PLAN_LINE_PX, planFrom, planLine } from '$lib/plan';
 	import { t } from '$lib/translations';
-	import { currentTrip } from '$lib/trip';
+	import IconChevronDown from '@tabler/icons-svelte/icons/chevron-down';
 	import IconCircleDot from '@tabler/icons-svelte/icons/circle-dot';
+	import IconMapPin from '@tabler/icons-svelte/icons/map-pin';
 	import IconX from '@tabler/icons-svelte/icons/x';
 	import { slide } from 'svelte/transition';
 
-	const shown = $derived($planFrom !== null && $currentTrip === null && $pick === null);
-	const readAt = $derived($routeDestination && $currentRoute ? new Date($currentRoute.computedAt) : null);
-	const pad = (value: number) => String(value).padStart(2, '0');
+	const BEHIND_PILL_PX = 24;
+	const onMap = $derived($pick?.kind === 'from');
 
 	function change() {
 		chooseStart();
@@ -23,20 +23,30 @@
 	}
 </script>
 
-{#if shown && $planFrom}
-	<div transition:slide={{ duration: 200 }} class="pointer-events-auto relative -mb-6 rounded-t-[24px] bg-background dark:bg-background-secondary"
-		style:box-shadow="0px 0px 20px 0px var(--color-shadow)">
-		<div class="flex items-center gap-2 min-h-12 pl-4 pr-1 pt-1 pb-7">
-			<IconCircleDot class="text-primary shrink-0" size={20} stroke={2.2} />
-			<button class="min-w-0 grow text-left leading-tight py-1" onclick={change} aria-label={$t('multi_plan_from', { name: $planFrom.name })}>
-				<div class="font-medium text-info truncate">{$planFrom.name}</div>
-				{#if readAt}
-					<div class="text-xs font-medium text-label truncate">{$t('multi_plan_live', { time: `${pad(readAt.getHours())}:${pad(readAt.getMinutes())}` })}</div>
-				{/if}
-			</button>
-			<button class="shrink-0 flex items-center justify-center w-11 h-11 text-label" onclick={endPlan} aria-label={$t('multi_plan_back')}>
-				<IconX size={20} stroke={2} />
-			</button>
+{#if $planLine}
+	<div transition:slide={{ duration: 200 }} class="pointer-events-auto rounded-t-[24px] bg-background-secondary dark:bg-background"
+		style:margin-bottom="{-BEHIND_PILL_PX}px" style:box-shadow="0px 0px 20px 0px var(--color-shadow)">
+		<div class="flex items-center" style:height="{PLAN_LINE_PX + BEHIND_PILL_PX}px" style:padding-bottom="{BEHIND_PILL_PX}px">
+			{#if onMap}
+				<div class="flex items-center gap-2 min-w-0 grow pl-4" role="status">
+					<IconMapPin class="text-primary shrink-0" size={20} stroke={2.2} />
+					<span class="truncate font-medium text-primary">{$t('multi_plan_tap_map')}</span>
+				</div>
+				<button class="shrink-0 h-full px-4 text-label" onclick={cancelPick} aria-label={$t('cancel_button')}>
+					<IconX size={20} stroke={2} />
+				</button>
+			{:else}
+				<button class="flex items-center gap-2 w-full h-full px-4 text-left" onclick={change} aria-label={$t('multi_plan_from', { name: $planFrom?.name ?? $t('multi_plan_here') })}>
+					{#if $planFrom}
+						<IconCircleDot class="text-primary shrink-0" size={20} stroke={2.2} />
+					{:else}
+						<!-- the rider's own marker on the map -->
+						<span class="flex items-center justify-center w-5 h-5 shrink-0"><span class="w-3 h-3 rounded-full bg-primary ring-2 ring-white"></span></span>
+					{/if}
+					<span class="min-w-0 grow truncate font-medium text-info">{$planFrom?.name ?? $t('multi_plan_here')}</span>
+					<IconChevronDown class="text-label shrink-0" size={20} stroke={2} />
+				</button>
+			{/if}
 		</div>
 	</div>
 {/if}

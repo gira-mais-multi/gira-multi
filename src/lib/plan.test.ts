@@ -2,7 +2,8 @@ import { get } from 'svelte/store';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Coord } from '$lib/osrm';
 
-const mocks = vi.hoisted(() => ({ walks: [] as { from: Coord, to: Coord }[] }));
+const mocks = vi.hoisted(() => ({ walks: [] as { from: Coord, to: Coord }[], name: (_name: string) => {} }));
+vi.mock('$lib/geocoding', () => ({ reverseGeocode: () => new Promise(resolve => mocks.name = resolve) }));
 vi.mock('$lib/gira-api/api');
 vi.mock('$lib/osrm', () => ({
 	osrmRoute: async (_profile: string, from: Coord, to: Coord) => {
@@ -13,8 +14,8 @@ vi.mock('$lib/osrm', () => ({
 }));
 
 import { currentPos } from '$lib/location';
-import { pick, takePick } from '$lib/favourites';
-import { endPlan, planFrom } from '$lib/plan';
+import { cancelPick, pick, takeMapSpot, takePick } from '$lib/favourites';
+import { chooseStart, chooseStartOnMap, endPlan, PLAN_LINE_PX, planFrom, planLine, planLineHeight, startFromHere } from '$lib/plan';
 import { withPlanOrigin } from '$lib/plan-origin';
 import { currentRoute, routeDestination } from '$lib/routing';
 import { currentTrip, type ActiveTrip } from '$lib/trip';
@@ -29,6 +30,7 @@ describe('Plan mode', () => {
 	beforeEach(async () => {
 		appSettings.set({ locale: 'pt' } as never);
 		planFrom.set(null);
+		pick.set(null);
 		routeDestination.set(null);
 		currentTrip.set(null);
 		currentPos.set(phone);
@@ -95,17 +97,64 @@ describe('Plan mode', () => {
 		expect(get(planFrom)).toBeNull();
 	});
 
-	it('keeps its start when the destination is cleared, for the next one', async () => {
-		planFrom.set(home);
+	it('keeps its start for another destination, and ends with the route', async () => {
 		routeDestination.set(destination);
+		planFrom.set(home);
 		await settle();
-		routeDestination.set(null);
+		routeDestination.set({ type: 'location' as const, lat: 38.72, lng: -9.13, name: 'Saldanha' });
 		await settle();
-		expect(get(planFrom)).toEqual(home);
-		const other = { type: 'location' as const, lat: 38.72, lng: -9.13, name: 'Saldanha' };
-		routeDestination.set(other);
 		await settle();
 		expect(get(currentRoute)?.origin).toEqual({ lat: 38.75, lng: -9.15 });
+		chooseStart();
+		routeDestination.set(null);
+		expect(get(planFrom)).toBeNull();
+		expect(get(pick)).toBeNull();
+		routeDestination.set(destination);
+		await settle();
+		expect(get(currentRoute)?.origin).toEqual({ lat: 38.70, lng: -9.14 });
+	});
+
+	it('shows its line with a destination outside a trip, except while the search takes the start', () => {
+		expect(get(planLine)).toBe(false);
+		routeDestination.set(destination);
+		expect(get(planLineHeight)).toBe(PLAN_LINE_PX);
+		chooseStart();
+		expect(get(planLineHeight)).toBe(0);
+		chooseStartOnMap();
+		expect(get(planLine)).toBe(true);
+		cancelPick();
+		currentTrip.set({ code: 'T1' } as ActiveTrip);
+		expect(get(planLine)).toBe(false);
+	});
+
+	it('goes back to the phone from "Your location"', async () => {
+		routeDestination.set(destination);
+		planFrom.set(home);
+		await settle();
+		chooseStart();
+		startFromHere();
+		await settle();
+		await settle();
+		expect(get(pick)).toBeNull();
+		expect(get(currentRoute)?.origin).toEqual({ lat: 38.70, lng: -9.14 });
+	});
+
+	it('plans from a spot on the map at once, and once: its address only renames it', async () => {
+		routeDestination.set(destination);
+		await settle();
+		mocks.walks.length = 0;
+		chooseStartOnMap();
+		expect(takeMapSpot(38.73, -9.12)).toBe(true);
+		expect(get(planFrom)).toMatchObject({ lat: 38.73, lng: -9.12, name: 'Local selecionado' });
+		await settle();
+		const walks = mocks.walks.length;
+		expect(walks).toBeGreaterThan(0);
+		mocks.name('Rua Augusta');
+		await settle();
+		await settle();
+		expect(get(planFrom)?.name).toBe('Rua Augusta');
+		expect(mocks.walks).toHaveLength(walks);
+		expect(get(currentRoute)?.origin).toEqual({ lat: 38.73, lng: -9.12 });
 	});
 
 	it('ends when a trip starts', async () => {
