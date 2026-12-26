@@ -70,7 +70,7 @@ jobs:
           if [ "$NEW_UPSTREAM" = true ]; then
             go=true
           elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            released=$(git tag --points-at HEAD | grep -- '-multi\.' | head -n 1 || true)
+            released=$(git tag --points-at HEAD | grep -E '^v[0-9]+(\.[0-9]+){3}$|-multi\.' | head -n 1 || true)
             if [ -n "$released" ]; then
               echo "::notice::This commit was already released as $released; nothing new to publish."
             else
