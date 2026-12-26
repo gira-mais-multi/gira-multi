@@ -15,7 +15,7 @@ import { Preferences } from '@capacitor/preferences';
 import { refreshAccountInfo, refreshToken, token } from './account';
 import type { StationInfo } from './map.svelte';
 import { t, type Translations } from './translations';
-import { isActiveTripRefusal, offerOtherAccounts } from './unlock-fallback';
+import { isActiveTripRefusal, offerOtherAccounts, unlocking } from './unlock-fallback';
 
 export type ActiveTrip = {
 	code: string;
@@ -242,7 +242,7 @@ export async function tryStartTrip(id: string, communicationId: string, station:
 
 		const mockUnlock = import.meta.env.DEV && get(appSettings).mockUnlock;
 		// Ask VAIMOO to unlock before showing the trip view, so the unlock slider can finish its animation.
-		if (!mockUnlock) await quickStartBike(communicationId);
+		if (!mockUnlock) await unlocking(quickStartBike(communicationId)); // Gira+ Multi: an account switch waits for it
 
 		const position = get(currentPos);
 		const now = new Date;

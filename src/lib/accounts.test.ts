@@ -507,6 +507,58 @@ describe('a switch while the previous account is busy', () => {
 		expect(get(accounts.switchingTo)).toBeNull();
 	});
 
+	it('waits for an unlock on its way, and stays on the account whose bike it unlocked', async () => {
+		const { account, trip, accounts } = await setup([ALICE, BOB], ALICE);
+		mocks.refreshVaimooSession.mockResolvedValue(session(2, BOB.email));
+		let answer = () => {};
+		const request = fallback.unlocking(new Promise<void>(resolve => answer = resolve));
+		// as tryStartTrip goes on once VAIMOO accepts the unlock
+		void request.then(() => trip.currentTrip.set({ code: '', confirmed: false } as never));
+		const switching = accounts.switchAccount(BOB.email);
+		await new Promise(resolve => setTimeout(resolve, 20));
+		expect(get(accounts.switchingTo)).toBe(BOB.email);
+		answer();
+		expect(await switching).toBe('cancelled');
+		expect(get(account.token)).toMatchObject({ userId: 1 });
+		expect(get(trip.currentTrip)).not.toBeNull();
+	});
+
+	it('switches once an unlock on its way was refused, and not at all while it has no answer', async () => {
+		const { accounts } = await setup([ALICE, BOB], ALICE);
+		mocks.refreshVaimooSession.mockResolvedValue(session(2, BOB.email));
+		vi.useFakeTimers();
+		try {
+			let refuse = (_error: Error) => {};
+			fallback.unlocking(new Promise<void>((_resolve, reject) => refuse = reject)).catch(() => {});
+			const switching = accounts.switchAccount(BOB.email);
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(await switching).toBe('failed');
+			expect(accounts.activeEmail()).toBe(ALICE.email);
+			const again = accounts.switchAccount(BOB.email);
+			await vi.advanceTimersByTimeAsync(100);
+			refuse(new Error('refused'));
+			await vi.advanceTimersByTimeAsync(100);
+			expect(await again).toBe('ok');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('logs out only after a token refresh on its way, which would log the account back in', async () => {
+		const { account, accounts } = await setup([ALICE], ALICE);
+		let answer = () => {};
+		mocks.refreshInFlight = new Promise<void>(resolve => answer = resolve).then(() => {
+			mocks.refreshInFlight = null;
+			account.token.set({ ...get(account.token)!, accessToken: 'late' });
+		});
+		const removing = accounts.removeAccount(ALICE.email);
+		await new Promise(resolve => setTimeout(resolve, 20));
+		expect(mocks.logOut).not.toHaveBeenCalled();
+		answer();
+		expect(await removing).toBe('ok');
+		expect(get(account.token)).toBeNull();
+	});
+
 	it('stops waiting after ten seconds', async () => {
 		const { account, accounts } = await setup([ALICE, BOB], ALICE);
 		mocks.refreshVaimooSession.mockResolvedValue(session(2, BOB.email));

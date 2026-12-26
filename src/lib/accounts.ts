@@ -8,7 +8,7 @@ import { stopBackendSync } from '$lib/gira-api/backend-sync';
 import type { AccountSnapshot } from '$lib/gira-api/models';
 import { setGhostTripHandler, setTripDockedListener } from '$lib/ghost-trip';
 import { currentTrip, DEBUG_TRIP_CODE, refreshTripStatus, tripRating, tripStatusInFlight } from '$lib/trip';
-import { setActiveTripRefusalHandler } from '$lib/unlock-fallback';
+import { setActiveTripRefusalHandler, unlockInFlight, unlocksAccepted } from '$lib/unlock-fallback';
 import { startupLogin, type StartupLogin } from '$lib/startup-login';
 import { InvalidCredentialsError, loginWithEmel, refreshVaimooSession } from '$lib/vaimoo-api/client';
 import type { VaimooSession } from '$lib/vaimoo-api/types';
@@ -257,11 +257,11 @@ export function rememberSession(email: string, session: VaimooSession) {
 	upsert({ email, userId: session.userId, refreshToken: session.refreshToken });
 }
 
-const inFlight = () => [tokenRefreshInFlight(), tripStatusInFlight()].filter(request => request != null);
+const inFlight = () => [tokenRefreshInFlight(), tripStatusInFlight(), unlockInFlight()].filter(request => request != null);
 
 /**
- * Wait for a token refresh or trip check of the current account that is already under way: finishing after the
- * switch, it would put the previous account's session or trip back. Gives up after SETTLE_TIMEOUT_MS; what still
+ * Wait for a token refresh, trip check or unlock of the current account that is already under way: finishing after the
+ * switch, it would put the previous account's session or trip back, or leave the unlocked bike's trip untracked. Gives up after SETTLE_TIMEOUT_MS; what still
  * answers after that is dropped (account.ts, trip.ts and trackActive check whose it is). Has to be the last wait
  * before a switch, since Gira+ starts these on its own timers.
  */
@@ -341,6 +341,7 @@ function swapIn(account: SavedAccount, session: VaimooSession, snapshot: Account
 export async function switchAccount(email: string, wanted = () => true): Promise<SwitchResult> {
 	const target = get(savedAccounts).find(account => sameEmail(account.email, email));
 	if (!target || get(switchingTo)) return 'failed';
+	const unlocks = unlocksAccepted();
 	switchingTo.set(target.email);
 	try {
 		let session: VaimooSession;
@@ -352,12 +353,15 @@ export async function switchAccount(email: string, wanted = () => true): Promise
 			return 'failed';
 		}
 		upsert({ email: target.email, userId: session.userId, refreshToken: session.refreshToken });
+		if (!wanted()) return 'cancelled'; // before the waits below, so the next switch can start at once
 		const recent = knownSnapshot(target.email, SNAPSHOT_REUSE_MS);
 		// Load the pass and balance first, unless they were seen recently; without them the switch still happens and
 		// loads them afterwards
 		const snapshot = recent ? null : await preloadSnapshot(session);
 		await settleActiveSession();
-		if (!wanted()) return 'cancelled';
+		// A bike unlocked meanwhile is this account's trip, so it stays
+		if (!wanted() || unlocksAccepted() !== unlocks) return 'cancelled';
+		if (unlockInFlight()) return 'failed';
 		activate(target, session, snapshot ?? recent, snapshot !== null);
 		return 'ok';
 	} finally {
@@ -378,7 +382,7 @@ export async function addAccount(email: string, password: string, wanted = () =>
 		void reportApiError('login_error', error, { source: 'add-account' });
 		throw error;
 	}
-	await settleActiveSession();
+	if (wanted()) await settleActiveSession();
 	if (!wanted()) return 0;
 	upsert({ email, password, userId: session.userId, refreshToken: session.refreshToken });
 	const account = get(savedAccounts).find(saved => sameEmail(saved.email, email));
@@ -399,8 +403,10 @@ export async function removeAccount(email: string): Promise<SwitchResult> {
 			result = await switchAccount(next.email);
 			if (result !== 'invalid-credentials') break;
 		}
-		if (result === 'invalid-credentials') await logOut();
-		else if (result !== 'ok') return result;
+		if (result === 'invalid-credentials') {
+			await settleActiveSession(); // a token refresh answering after the logout would log it back in
+			await logOut();
+		} else if (result !== 'ok') return result;
 	}
 	savedAccounts.update(accounts => accounts.filter(account => !sameEmail(account.email, email)));
 	forgetSnapshot(email);

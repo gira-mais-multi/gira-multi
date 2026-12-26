@@ -211,7 +211,12 @@ export const favouriteMenu = writable<FavouriteMenuRequest | null>(null);
 export const favouriteSheetOpen = writable(false);
 
 /** Holding a place or station: the edit sheet when it's already saved, else the save sheet. */
-export function holdToSave(destination: SearchHistoryEntry) {
+export async function holdToSave(destination: SearchHistoryEntry) {
+	try {
+		await loadFavourites();
+	} catch (e) {
+		return console.error('Failed to load favourites', e); // the sheet would offer a slot that's already taken
+	}
 	const saved = savedFavourite(get(favourites), destination);
 	favouriteMenu.set(saved ? { kind: 'edit', favourite: saved } : { kind: 'save', destination });
 }

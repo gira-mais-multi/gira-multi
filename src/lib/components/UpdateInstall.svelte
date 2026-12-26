@@ -2,12 +2,19 @@
 	// Gira+ Multi: the update part of Gira+'s "new version" popup ($lib/updater): a line for the permission note, the
 	// download's progress or a failed download, then the green Update button, full width above Gira+'s own buttons
 	// (the popup is too narrow for three in a row). Nothing shows when this phone can't install the release itself.
+	import { closeOnBack } from '$lib/dialog-back';
 	import { onDestroy } from 'svelte';
 	import { t } from '$lib/translations';
 	import { popupShown, pressUpdate, updateApk, updateProgress, updateStep } from '$lib/updater';
 
+	let { onclose }: { onclose: () => void } = $props();
+
 	popupShown(true);
-	onDestroy(() => popupShown(false));
+	const stopBack = closeOnBack(() => onclose());
+	onDestroy(() => {
+		popupShown(false);
+		stopBack();
+	});
 
 	const label = $derived($updateStep === 'permission' ? 'multi_update_open_settings' : $updateStep === 'failed' ? 'multi_update_retry' : 'multi_update_button');
 	const percent = $derived($updateProgress === null ? null : Math.round($updateProgress * 100));

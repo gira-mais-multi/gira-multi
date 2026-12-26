@@ -72,7 +72,7 @@
 					<a href={RELEASES_URL} class="text-primary underline">{$t('see_release_notes')}</a>
 					<p class="text-xs text-label mt-2">{$t('update_warning_setting_note')}</p>
 				</div>
-				<UpdateInstall /> <!-- Gira+ Multi -->
+				<UpdateInstall onclose={() => latestVersion = ''} /> <!-- Gira+ Multi -->
 				<div class="flex justify-end mt-4 gap-2">
 					<button class="text-primary font-bold mx-2" onclick={() => { Preferences.set({ key: 'ignoredVersion', value: latestVersion }); latestVersion = ''; }}>{$t('ignore_button')}</button>
 					<button class="text-primary font-bold mx-2" onclick={() => { latestVersion = ''; }}>{$t('ok_button')}</button>

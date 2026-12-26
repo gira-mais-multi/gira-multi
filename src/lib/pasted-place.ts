@@ -15,7 +15,7 @@ const COORDINATES = new RegExp(String.raw`^\s*(${NUMBER})\s*[,;\s]\s*(${NUMBER})
 const URL_IN_TEXT = /https?:\/\/\S+/i;
 const SHORT_LINK_HOSTS = /^(?:maps\.app\.goo\.gl|goo\.gl)$/i;
 /** What Google Maps copies: at least "PV6P+R7". Anything shorter ("24+", "24+7") is part of an ordinary search. */
-const PASTED_CODE = new RegExp(String.raw`(?<!\S)(?=\S{4,8}\+\S{2})${PLUS_CODE.source}(?![^\s,.;)])`, 'i');
+const PASTED_CODE = new RegExp(String.raw`(?<!\S)(?=\S{4,8}\+\w{2})${PLUS_CODE.source}(?![^\s,.;)])`, 'i');
 /** A Portuguese postcode ("1100-053"), which sometimes keeps Gira+'s geocoder from finding an address. */
 const POSTCODE = /\b\d{4}-\d{3}\b/;
 

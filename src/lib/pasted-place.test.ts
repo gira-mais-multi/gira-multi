@@ -128,7 +128,7 @@ describe('searchLocations', () => {
 	});
 
 	it('leaves a plus sign in an ordinary search alone', async () => {
-		for (const query of ['Farmácia 24+', '24+7', 'Café 2+2']) {
+		for (const query of ['Farmácia 24+', '24+7', 'Café 2+2', '2424+7, Lisboa']) {
 			await searchLocations(query);
 			expect(mocks.search).toHaveBeenLastCalledWith(query, undefined);
 		}

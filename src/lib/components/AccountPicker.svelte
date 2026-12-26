@@ -9,7 +9,7 @@
 	import { dialogOpen } from '$lib/dialog-back';
 	import { onMount } from 'svelte';
 	import { t } from '$lib/translations';
-	import { currentTrip } from '$lib/trip';
+	import { currentTrip, refreshTripStatus } from '$lib/trip';
 	import { IconLoader2 } from '@tabler/icons-svelte';
 	import IconAlertTriangle from '@tabler/icons-svelte/icons/alert-triangle';
 	import IconUserCircle from '@tabler/icons-svelte/icons/user-circle';
@@ -41,7 +41,8 @@
 		if (result === 'cancelled') return;
 		if (result === 'ok') {
 			dismiss();
-			await request.retry?.();
+			// Refused too: Gira+ clears the trip it was showing, which may be one this account really has
+			if (await request.retry?.() === false) void refreshTripStatus('account-picker-retry');
 		} else {
 			error = result === 'invalid-credentials' ? $t('multi_switch_invalid_credentials', { email }) : $t('multi_switch_failed');
 		}

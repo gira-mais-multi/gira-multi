@@ -87,9 +87,9 @@ describe('favourites', () => {
 
 	it('holding something already saved opens its edit sheet, never a second copy', async () => {
 		await saveFavourite(sodre, 'home');
-		holdToSave({ ...sodre });
+		await holdToSave({ ...sodre });
 		expect(get(favouriteMenu)).toMatchObject({ kind: 'edit', favourite: { kind: 'home' } });
-		holdToSave(place('Rossio'));
+		await holdToSave(place('Rossio'));
 		expect(get(favouriteMenu)).toMatchObject({ kind: 'save', destination: { name: 'Rossio' } });
 	});
 

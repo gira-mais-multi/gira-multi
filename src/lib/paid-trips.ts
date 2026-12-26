@@ -5,6 +5,9 @@ import type { CompletedTrip } from '$lib/gira-api/models';
 /** Pages loaded by themselves with "Paid only" on, before offering to look further back. Gira+ loads 15 trips a page. */
 export const PAID_AUTO_PAGES = 10;
 
+/** Between looks at a page that is already on its way. */
+const LOADING_WAIT_MS = 200;
+
 export const isPaidTrip = (trip: CompletedTrip) => (trip.cost ?? 0) > 0;
 
 export const formatTripCost = (cost: number) => `${cost.toFixed(2)}€`;
@@ -21,6 +24,7 @@ export async function loadWhileInView({ inView, done, count, load, settle, limit
 		const before = count();
 		await load();
 		await settle();
+		if (count() === before) await new Promise(resolve => setTimeout(resolve, LOADING_WAIT_MS));
 		if (count() > before) pages++;
 	}
 	return pages;

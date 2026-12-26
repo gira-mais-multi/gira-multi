@@ -3,6 +3,7 @@
 	import { t } from '$lib/translations';
 	import { keyboard } from '$lib/ui.svelte';
 	import { IconLoader2 } from '@tabler/icons-svelte';
+	import { get } from 'svelte/store';
 
 	// Gira+ Multi: the add-account screen reuses this form with its own login and a way back
 	let { title, onlogin, oncancel }: { title?: string, onlogin?: (email: string, password: string) => Promise<number>, oncancel?: () => void } = $props();
@@ -26,8 +27,9 @@
 			if (onlogin) {
 				errorCode = await onlogin(email, password);
 			} else {
+				const typed = { email, password }, before = get(userCredentials); // Gira+ Multi: another account may be opened meanwhile
 				errorCode = await login(email, password);
-				if (errorCode === 0) userCredentials.set({ email, password });
+				if (errorCode === 0 && get(userCredentials) === before) userCredentials.set(typed);
 			}
 		} catch (error) {
 			// Network or server trouble rather than bad credentials

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Snippet } from 'svelte';
-import { closeTopDialog, dialogOpen } from '$lib/dialog-back';
+import { closeOnBack, closeTopDialog, dialogOpen } from '$lib/dialog-back';
 import { profileBack, registerProfileAccounts } from '$lib/profile-accounts';
 import { dialogQueue, enqueueDialog } from '$lib/ui.svelte';
 
@@ -22,6 +22,18 @@ describe('Android\'s back with a popup open', () => {
 		expect(dialogOpen(dismiss)).toBe(false);
 		expect(dialogQueue).toHaveLength(1);
 		expect(closeTopDialog()).toBe(true);
+		expect(closeTopDialog()).toBe(false);
+	});
+
+	it('closes the update popup, which has no place in the queue', () => {
+		const close = vi.fn();
+		const undo = closeOnBack(close);
+		enqueueDialog(popup);
+		expect(closeTopDialog()).toBe(true);
+		expect(close).not.toHaveBeenCalled();
+		expect(closeTopDialog()).toBe(true);
+		expect(close).toHaveBeenCalledOnce();
+		undo();
 		expect(closeTopDialog()).toBe(false);
 	});
 

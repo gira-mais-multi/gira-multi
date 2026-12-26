@@ -63,6 +63,16 @@ describe('ghost trip detection', () => {
 		expect(kind()).toBe('stuck');
 	});
 
+	it('waits afresh too when the trip had already been called stuck before the problem', () => {
+		ghostTripSignal('123', 0);
+		ghostTripStillOpen('123', GHOST_TRIP_AFTER_MS);
+		dockProblem('123');
+		ghostTripSignal('123', 200_000);
+		expect(kind()).toBe('waiting');
+		ghostTripStillOpen('123', 200_000 + GHOST_TRIP_AFTER_MS);
+		expect(kind()).toBe('stuck');
+	});
+
 	it('still says the trip is stuck after a dismissed problem', () => {
 		ghostTripSignal('123', 0);
 		dockProblem('123');

@@ -33,8 +33,9 @@ export function offerOtherAccount() {
  */
 export function ghostTripSignal(tripCode: string, now = Date.now()) {
 	if (watch?.tripCode === tripCode) {
-		if (watch.stuck || !dockHadProblem(tripCode)) return;
+		if (!dockHadProblem(tripCode)) return;
 		watch.signalledAt = now;
+		watch.stuck = false;
 		dockSignalled(tripCode);
 		return;
 	}

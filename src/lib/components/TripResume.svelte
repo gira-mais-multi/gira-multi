@@ -1,7 +1,9 @@
 <script lang="ts">
 	// Gira+ Multi: under the search bar after the directions were cleared during a trip: tapping it brings them back,
-	// the X hides it. Same look and layer as Plan mode's line. It gives way to the dock check's card.
+	// the X hides it. Same look and layer as Plan mode's line. It gives way to the dock check's card
+	// and to choosing a favourite's place.
 	import { dockCheck } from '$lib/dock-check';
+	import { pick } from '$lib/favourites';
 	import { t } from '$lib/translations';
 	import { clearedDestination, dismissResume, resumeRoute } from '$lib/trip-guard';
 	import { keyboard, safeInsets } from '$lib/ui.svelte';
@@ -12,7 +14,7 @@
 	let { top, left = 0 }: { top: number, left?: number } = $props();
 </script>
 
-{#if $clearedDestination && !keyboard.visible && !$dockCheck}
+{#if $clearedDestination && !keyboard.visible && !$dockCheck && !$pick}
 	<div transition:fly={{ y: -12, duration: 200 }} role="status" class="fixed z-[25] flex items-center gap-3 pl-4 pr-1 py-1.5 bg-background dark:bg-background-secondary rounded-2xl"
 		style:top="{top}px" style:left="{left + 16}px" style:right="{76 + $safeInsets.right}px" style:box-shadow="0px 0px 20px 0px var(--color-shadow)">
 		<IconRoute class="text-primary shrink-0" size={20} stroke={2} />

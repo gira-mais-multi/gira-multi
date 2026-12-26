@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { accountInfo, user } from '$lib/account';
+	import { accountInfo, user, userCredentials } from '$lib/account';
 	import ProfileAccounts from '$lib/components/ProfileAccounts.svelte';
 	import BakerEntry from '$lib/components/BakerEntry.svelte'; // Gira+ Multi
 	import ProfileMainCaption from '$lib/components/ProfileMainCaption.svelte';
@@ -102,7 +102,7 @@
 			</button>
 		</div>
 		{#if openPage === 'history'}
-			<History />
+			{#key $userCredentials?.email}<History />{/key}<!-- Gira+ Multi: opened while a switch loads, it starts over -->
 		{:else if openPage === 'settings'}
 			<Settings />
 		{:else if openPage === 'info'}

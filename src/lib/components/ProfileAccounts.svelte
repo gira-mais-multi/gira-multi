@@ -8,10 +8,11 @@
 	import Login from '$lib/components/Login.svelte';
 	import MainCaption from '$lib/components/MainCaption.svelte';
 	import Metric from '$lib/components/Metric.svelte';
+	import { dialogOpen } from '$lib/dialog-back';
 	import { newAccountPage, pendingAccount, registerProfileAccounts, targetPage } from '$lib/profile-accounts';
 	import { SIDEWAYS_COMMIT_PX, swipeSideways } from '$lib/swipe';
 	import { getLocale, t } from '$lib/translations';
-	import { enqueueDialog, errorMessages } from '$lib/ui.svelte';
+	import { dialogQueue, enqueueDialog, errorMessages } from '$lib/ui.svelte';
 	import IconPlus from '@tabler/icons-svelte/icons/plus';
 	import IconTicket from '@tabler/icons-svelte/icons/ticket';
 	import { onMount, type Snippet } from 'svelte';
@@ -53,25 +54,24 @@
 		else if (result === 'failed') errorMessages.add($t('multi_switch_failed'), 5000);
 	}
 
-	// A question as a promise: true when confirmed, false when cancelled or dismissed by a tap outside it
-	let answer: ((confirmed: boolean) => void) | null = null;
+	// A question as a promise: true when confirmed; false when cancelled, or closed by a tap outside it or back
+	type Question = { dismiss: () => void, answer: (confirmed: boolean) => void };
+	let question: Question | null = $state.raw(null);
 	function ask(snippet: Snippet<[dismiss: () => void]>) {
-		if (answer) return Promise.resolve(false); // one question at a time
-		return new Promise<boolean>(resolve => {
-			answer = resolve;
-			enqueueDialog(snippet);
-		});
+		if (question) return Promise.resolve(false); // one question at a time
+		enqueueDialog(snippet);
+		const { dismiss } = dialogQueue[dialogQueue.length - 1];
+		return new Promise<boolean>(answer => question = { dismiss, answer });
 	}
-	function reply(dismiss: () => void, confirmed: boolean) {
-		const resolve = answer;
-		answer = null;
-		resolve?.(confirmed);
-		dismiss();
+	function reply(confirmed: boolean) {
+		const asked = question;
+		question = null;
+		asked?.answer(confirmed);
+		asked?.dismiss();
 	}
-	function unanswered(_node: HTMLElement) {
-		const mine = answer; // an answered question fades out, and by then the next one may be waiting
-		return { destroy: () => { if (answer === mine) reply(() => {}, false); } };
-	}
+	$effect(() => {
+		if (question && !dialogOpen(question.dismiss)) reply(false);
+	});
 
 	async function swipe(direction: 1 | -1) {
 		if ($switchingTo !== null) return false;
@@ -110,7 +110,7 @@
 
 	async function signOut() {
 		// While a switch loads, the account on screen and the active one differ
-		if ($switchingTo !== null || answer) return;
+		if ($switchingTo !== null || question) return;
 		const email = $userCredentials?.email;
 		if (email) {
 			removing = email;
@@ -166,38 +166,38 @@
 	}
 </script>
 
-{#snippet confirmSwitch(dismiss: () => void)}
-	<div use:unanswered class="w-[340px] max-w-md mx-auto p-6 bg-background rounded-2xl shadow-lg text-left flex flex-col gap-3">
+{#snippet confirmSwitch()}
+	<div class="w-[340px] max-w-md mx-auto p-6 bg-background rounded-2xl shadow-lg text-left flex flex-col gap-3">
 		<h1 class="text-lg font-semibold text-info">{$t('multi_switch_title')}</h1>
 		<div class="text-sm text-warning">{$t('multi_trip_switch_warning')}</div>
 		<div class="flex justify-end gap-5 mt-1 font-bold">
-			<button class="text-label" onclick={() => reply(dismiss, false)}>{$t('cancel_button')}</button>
-			<button class="text-primary" onclick={() => reply(dismiss, true)}>{$t('multi_switch_button')}</button>
+			<button class="text-label" onclick={() => reply(false)}>{$t('cancel_button')}</button>
+			<button class="text-primary" onclick={() => reply(true)}>{$t('multi_switch_button')}</button>
 		</div>
 	</div>
 {/snippet}
 
-{#snippet confirmRemove(dismiss: () => void)}
-	<div use:unanswered class="w-[340px] max-w-md mx-auto p-6 bg-background rounded-2xl shadow-lg text-left flex flex-col gap-3">
+{#snippet confirmRemove()}
+	<div class="w-[340px] max-w-md mx-auto p-6 bg-background rounded-2xl shadow-lg text-left flex flex-col gap-3">
 		<h1 class="text-lg font-semibold text-info">{$t('multi_remove_title')}</h1>
 		<div class="text-sm text-label">{$t('multi_remove_message', { email: removing })}</div>
 		{#if tripInProgress()}
 			<div class="text-sm text-warning">{$t('multi_trip_switch_warning')}</div>
 		{/if}
 		<div class="flex justify-end gap-5 mt-1 font-bold">
-			<button class="text-label" onclick={() => reply(dismiss, false)}>{$t('cancel_button')}</button>
-			<button class="text-warning" onclick={() => reply(dismiss, true)}>{$t('multi_remove_button')}</button>
+			<button class="text-label" onclick={() => reply(false)}>{$t('cancel_button')}</button>
+			<button class="text-warning" onclick={() => reply(true)}>{$t('multi_remove_button')}</button>
 		</div>
 	</div>
 {/snippet}
 
-{#snippet confirmRejected(dismiss: () => void)}
-	<div use:unanswered class="w-[340px] max-w-md mx-auto p-6 bg-background rounded-2xl shadow-lg text-left flex flex-col gap-3">
+{#snippet confirmRejected()}
+	<div class="w-[340px] max-w-md mx-auto p-6 bg-background rounded-2xl shadow-lg text-left flex flex-col gap-3">
 		<h1 class="text-lg font-semibold text-info">{$t('multi_rejected_title')}</h1>
 		<div class="text-sm text-label">{$t('multi_rejected_message', { email: removing })}</div>
 		<div class="flex justify-end gap-5 mt-1 font-bold">
-			<button class="text-label" onclick={() => reply(dismiss, false)}>{$t('multi_not_now')}</button>
-			<button class="text-warning" onclick={() => reply(dismiss, true)}>{$t('multi_remove_button')}</button>
+			<button class="text-label" onclick={() => reply(false)}>{$t('multi_not_now')}</button>
+			<button class="text-warning" onclick={() => reply(true)}>{$t('multi_remove_button')}</button>
 		</div>
 	</div>
 {/snippet}
