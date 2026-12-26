@@ -274,7 +274,7 @@ export async function tryStartTrip(id: string, communicationId: string, station:
 		console.error(error);
 		if (error instanceof VaimooNetworkError) {
 			// The unlock is not retried, so the connection may have dropped after VAIMOO started the trip.
-			const serverTrip = await refreshTripStatus('quick-start-network-error');
+			const serverTrip = await unlocking(refreshTripStatus('quick-start-network-error')); // Gira+ Multi: still the unlock's answer
 			if (serverTrip) {
 				logTripLifecycle('trip-started-despite-network-error', { serverTripId: serverTrip.id });
 				reportTripStartEvent(communicationId, station.serialNumber);
@@ -282,7 +282,7 @@ export async function tryStartTrip(id: string, communicationId: string, station:
 				return true;
 			}
 		}
-		if (!get(currentTrip)?.confirmed) currentTrip.set(null); // Gira+ Multi: a running trip stays followed
+		// Gira+ Multi: Gira+ clears the trip here, but a refused unlock has none, so it could only be another one
 		// Gira+ Multi: when this account is stuck in a (ghost) trip, offer to unlock with another saved account
 		if (isActiveTripRefusal(error) && offerOtherAccounts(() => tryStartTrip(id, communicationId, station, subject))) {
 			void reportApiError('gira_api_error', error, context);

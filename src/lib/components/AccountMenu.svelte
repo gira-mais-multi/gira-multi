@@ -33,6 +33,7 @@
 		closeAccountMenu();
 		if (result === 'invalid-credentials') errorMessages.add($t('multi_switch_invalid_credentials', { email }), 5000);
 		else if (result === 'failed') errorMessages.add($t('multi_switch_failed'), 5000);
+		else if (result === 'trip') errorMessages.add($t('multi_switch_trip'), 5000);
 	}
 </script>
 

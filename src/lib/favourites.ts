@@ -319,8 +319,8 @@ export const pickNudge = writable(0);
 export function takePick(destination: SearchHistoryEntry): boolean {
 	const current = get(pick);
 	if (!current) return false;
-	pick.set(null);
 	lastPickAt = Date.now();
+	pick.set(null);
 	void finishPick(current, destination);
 	return true;
 }
@@ -332,8 +332,8 @@ export function takePick(destination: SearchHistoryEntry): boolean {
 export function takeMapSpot(lat: number, lng: number): boolean {
 	const current = get(pick);
 	if (!current) return false;
-	pick.set(null);
 	lastPickAt = Date.now();
+	pick.set(null);
 	if (current.kind === 'from') {
 		// The route needn't wait for the start's address
 		const start = { type: 'location' as const, lat, lng, name: get(t)('selected_location') };

@@ -20,9 +20,10 @@
 	import { currentRoute, routeDestination } from '$lib/routing';
 	import { currentTrip } from '$lib/trip';
 	import { dismissSearchBar, focusSearchBar } from '$lib/components/SearchBar.svelte';
-	import { favouriteLabel, favouriteMenu, favouriteNotice, favouriteSheetOpen, pick, searchOpen, type FavouriteMenuRequest } from '$lib/favourites';
+	import { favouriteLabel, favouriteMenu, favouriteNotice, favouriteSheetOpen, pick, pickBusy, searchOpen, type FavouriteMenuRequest } from '$lib/favourites';
 	import { t } from '$lib/translations';
 	import IconCircleCheck from '@tabler/icons-svelte/icons/circle-check';
+	import { get } from 'svelte/store';
 	import { fly } from 'svelte/transition';
 	import { App } from '@capacitor/app';
 	import { onDestroy, onMount } from 'svelte';
@@ -74,10 +75,13 @@
 		// trip starts or ends, so a hold meant as "go there" on the next ride can't move a favourite
 		// The search opens empty for the choice (or takes what's typed), so it gets the destination's name back after it
 		const showDestination = () => focusSearchBar($routeDestination?.name ?? '', false);
-		let choosing = false;
+		let choosing = false, tidyOnClose = false;
 		const stopPickWatch = pick.subscribe(current => {
 			if (current) selectedStation.set(null);
-			else if (choosing) showDestination();
+			else if (choosing && get(searchOpen)) {
+				tidyOnClose = true;
+				if (pickBusy()) dismissSearchBar(); // chosen, also by holding the map, rather than cancelled
+			} else if (choosing) showDestination();
 			choosing = current !== null;
 		});
 		// With a route showing, the search opens empty too, so the favourites and recents are there to change the
@@ -89,7 +93,8 @@
 				return;
 			}
 			if ($pick?.kind === 'from' && !$pick.onMap) cancelPick();
-			if ($routeDestination) showDestination();
+			if ($routeDestination || tidyOnClose) showDestination();
+			tidyOnClose = false;
 		});
 		// Logged out: nothing left to choose or save over the login screen
 		const stopTokenWatch = token.subscribe(session => {

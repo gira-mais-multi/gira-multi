@@ -26,8 +26,11 @@ export type SavedAccount = {
 	refreshToken: string | null;
 };
 
-/** 'cancelled': the rider backed out while it loaded, so nothing changed. */
-export type SwitchResult = 'ok' | 'invalid-credentials' | 'failed' | 'cancelled';
+/** Nothing changed after 'cancelled' (the rider backed out while it loaded) and 'trip' (a trip showed up meanwhile). */
+export type SwitchResult = 'ok' | 'invalid-credentials' | 'failed' | 'cancelled' | 'trip';
+
+/** Asked once the new account is ready: whether the rider still wants it, and whether the current one can be left. */
+type SwitchRules = { wanted?: () => boolean, mayLeave?: () => boolean };
 
 export type AccountPickerRequest = {
 	reason: 'switch' | 'active-trip' | 'ghost-trip';
@@ -339,16 +342,16 @@ function swapIn(account: SavedAccount, session: VaimooSession, snapshot: Account
  * A trip that shows up while a switch loads (a bike just unlocked, or one the trip check found) belongs to the account
  * being left, and the rider wasn't warned about leaving it. Tells whether that hasn't happened since this was called.
  */
-function noNewTrip() {
+export function noNewTrip() {
 	const riding = tripInProgress();
 	return () => riding || !tripInProgress();
 }
 
 /**
- * Switch to a saved account. Nothing changes unless the new account's session is ready and the switch is still
- * `wanted` by then: by default, unless a trip showed up meanwhile.
+ * Switch to a saved account. Nothing changes unless the new account's session is ready, the switch is still `wanted`
+ * by then, and `mayLeave` says the current account can be left (by default, unless a trip showed up meanwhile).
  */
-export async function switchAccount(email: string, wanted = noNewTrip()): Promise<SwitchResult> {
+export async function switchAccount(email: string, { wanted = () => true, mayLeave = noNewTrip() }: SwitchRules = {}): Promise<SwitchResult> {
 	const target = get(savedAccounts).find(account => sameEmail(account.email, email));
 	if (!target || get(switchingTo)) return 'failed';
 	switchingTo.set(target.email);
@@ -369,6 +372,7 @@ export async function switchAccount(email: string, wanted = noNewTrip()): Promis
 		const snapshot = recent ? null : await preloadSnapshot(session);
 		await settleActiveSession();
 		if (!wanted()) return 'cancelled';
+		if (!mayLeave()) return 'trip';
 		if (unlockInFlight()) return 'failed'; // its trip would start unfollowed
 		activate(target, session, snapshot ?? recent, snapshot !== null);
 		return 'ok';
@@ -379,11 +383,10 @@ export async function switchAccount(email: string, wanted = noNewTrip()): Promis
 
 /**
  * Log in to an account and make it the active one: 0 on success, 100 for wrong credentials, like login(). Throws on
- * network trouble. Nothing is added when it's no longer `wanted` once the login is through. If a bike was unlocked
- * meanwhile, the account is saved but the one with the trip stays active.
+ * network trouble. Nothing is added when it's no longer `wanted` once the login is through. When `mayLeave`
+ * says no (a trip showed up meanwhile), the account is saved but the one with the trip stays active.
  */
-export async function addAccount(email: string, password: string, wanted = () => true): Promise<number> {
-	const stay = noNewTrip();
+export async function addAccount(email: string, password: string, { wanted = () => true, mayLeave = noNewTrip() }: SwitchRules = {}): Promise<number> {
 	let session: VaimooSession;
 	try {
 		session = await loginWithEmel(email, password);
@@ -396,7 +399,7 @@ export async function addAccount(email: string, password: string, wanted = () =>
 	if (!wanted()) return 0;
 	upsert({ email, password, userId: session.userId, refreshToken: session.refreshToken });
 	const account = get(savedAccounts).find(saved => sameEmail(saved.email, email));
-	if (account && stay() && !unlockInFlight()) activate(account, session);
+	if (account && mayLeave() && !unlockInFlight()) activate(account, session);
 	return 0;
 }
 
@@ -409,15 +412,15 @@ export async function removeAccount(email: string): Promise<SwitchResult> {
 	const active = activeEmail();
 	if (active && sameEmail(active, email)) {
 		let result: SwitchResult = 'invalid-credentials';
+		const mayLeave = noNewTrip();
 		for (const next of otherAccounts()) {
-			result = await switchAccount(next.email);
+			result = await switchAccount(next.email, { mayLeave });
 			if (result !== 'invalid-credentials') break;
 		}
 		if (result === 'invalid-credentials') {
 			// A token refresh answering after the logout would log it back in, and an unlock would start a trip nobody follows
-			const stay = noNewTrip();
 			await settleActiveSession();
-			if (!stay()) return 'cancelled';
+			if (!mayLeave()) return 'trip';
 			if (tokenRefreshInFlight() || unlockInFlight()) return 'failed';
 			await logOut();
 		} else if (result !== 'ok') return result;

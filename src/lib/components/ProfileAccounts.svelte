@@ -4,7 +4,7 @@
 	// $lib/profile-accounts.
 	import { logOut, userCredentials } from '$lib/account';
 	import { knownSnapshot } from '$lib/account-snapshot';
-	import { addAccount, mainAccount, removeAccount, sameEmail, savedAccounts, switchAccount, switchingTo, tripInProgress, type SwitchResult } from '$lib/accounts';
+	import { addAccount, mainAccount, noNewTrip, removeAccount, sameEmail, savedAccounts, switchAccount, switchingTo, tripInProgress, type SwitchResult } from '$lib/accounts';
 	import Login from '$lib/components/Login.svelte';
 	import MainCaption from '$lib/components/MainCaption.svelte';
 	import Metric from '$lib/components/Metric.svelte';
@@ -52,6 +52,7 @@
 	function showError(result: SwitchResult, email: string) {
 		if (result === 'invalid-credentials') errorMessages.add($t('multi_switch_invalid_credentials', { email }), 5000);
 		else if (result === 'failed') errorMessages.add($t('multi_switch_failed'), 5000);
+		else if (result === 'trip') errorMessages.add($t('multi_switch_trip'), 5000);
 	}
 
 	// A question as a promise: true when confirmed; false when cancelled, or closed by a tap outside it or back
@@ -125,8 +126,10 @@
 	}
 
 	/** The trip stops being tracked once another account is added and opened, so ask as a switch does. */
+	let mayLeave = () => true;
 	async function startAdding() {
 		if (tripInProgress() && !await ask(confirmSwitch)) return;
+		mayLeave = noNewTrip(); // a trip that shows up while the login is typed wasn't asked about
 		adding = true;
 	}
 
@@ -157,8 +160,9 @@
 	async function onlogin(email: string, password: string) {
 		const attempt = addAttempt;
 		const wanted = () => attempt === addAttempt;
-		const code = await addAccount(email, password, wanted);
+		const code = await addAccount(email, password, { wanted, mayLeave });
 		if (code === 0 && wanted()) {
+			if (!isActive(email)) showError('trip', email); // saved, but not opened
 			adding = false;
 			newAccountPage.set(false);
 		}

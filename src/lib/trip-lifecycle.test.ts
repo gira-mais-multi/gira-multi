@@ -167,8 +167,13 @@ describe('VAIMOO trip lifecycle', () => {
 		await refreshTripStatus();
 		expect(get(currentTrip)?.confirmed).toBe(true);
 		mocks.quickStartBike.mockRejectedValue(new VaimooApiError('VAIMOO request failed with HTTP 400', 400, {}));
-		expect(await tryStartTrip('E0981', 'bike-comm-id', { serialNumber: '101', latitude: 38.7, longitude: -9.1 } as StationInfo)).toBe(false);
+		const station = { serialNumber: '101', latitude: 38.7, longitude: -9.1 } as StationInfo;
+		expect(await tryStartTrip('E0981', 'bike-comm-id', station)).toBe(false);
 		expect(get(currentTrip)?.confirmed).toBe(true);
+		// nor one that another unlock has only just started
+		currentTrip.set({ ...get(currentTrip)!, code: '', confirmed: false });
+		expect(await tryStartTrip('E0981', 'bike-comm-id', station)).toBe(false);
+		expect(get(currentTrip)).not.toBeNull();
 		currentTrip.set(null);
 	});
 

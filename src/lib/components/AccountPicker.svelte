@@ -37,7 +37,8 @@
 		error = '';
 		// Cancelled (Cancel, the X, a tap outside or back) before the switch went through: no switch, and no unlock after it
 		const mine = dismiss;
-		const result = await switchAccount(email, () => dialogOpen(mine));
+		// Leaving a trip is what this popup is for
+		const result = await switchAccount(email, { wanted: () => dialogOpen(mine), mayLeave: () => true });
 		if (result === 'cancelled') return;
 		if (result === 'ok') {
 			dismiss();

@@ -181,6 +181,10 @@ export const forkTranslations = {
 		en: 'Couldn\'t switch account. Check your connection and try again.',
 		pt: 'Não foi possível mudar de conta. Verifique a ligação e tente novamente.',
 	},
+	multi_switch_trip: {
+		en: 'A trip started on this account, so it stays open.',
+		pt: 'Começou uma viagem nesta conta, por isso continua aberta.',
+	},
 	multi_rejected_title: {
 		en: 'Couldn\'t log in',
 		pt: 'Não foi possível entrar',

@@ -291,7 +291,7 @@ describe('addAccount', () => {
 	it('adds nothing when the rider backed out before the login came through', async () => {
 		const { accounts } = await setup([ALICE], ALICE);
 		mocks.loginWithEmel.mockResolvedValue(session(2, BOB.email));
-		expect(await accounts.addAccount(BOB.email, BOB.password, () => false)).toBe(0);
+		expect(await accounts.addAccount(BOB.email, BOB.password, { wanted: () => false })).toBe(0);
 		expect(get(accounts.savedAccounts)).toEqual([ALICE]);
 		expect(accounts.activeEmail()).toBe(ALICE.email);
 	});
@@ -449,7 +449,7 @@ describe('a switch while the previous account is busy', () => {
 		await Promise.resolve();
 		finish();
 		// it found a trip nobody was warned about, so the switch stops there; asked again, it goes on
-		expect(await switching).toBe('cancelled');
+		expect(await switching).toBe('trip');
 		expect(get(trip.currentTrip)).not.toBeNull();
 		expect(await accounts.switchAccount(BOB.email)).toBe('ok');
 		expect(get(trip.currentTrip)).toBeNull();
@@ -468,7 +468,7 @@ describe('a switch while the previous account is busy', () => {
 		await new Promise(resolve => setTimeout(resolve, 10));
 		expect(accounts.activeEmail()).toBe(ALICE.email);
 		finish();
-		expect(await switching).toBe('cancelled'); // it waited, and the check found a trip
+		expect(await switching).toBe('trip'); // it waited, and the check found a trip
 		expect(accounts.activeEmail()).toBe(ALICE.email);
 		expect(get(trip.currentTrip)).not.toBeNull();
 	});
@@ -504,7 +504,7 @@ describe('a switch while the previous account is busy', () => {
 	it('changes nothing when the rider backs out while it loads', async () => {
 		const { account, accounts } = await setup([ALICE, BOB], ALICE);
 		mocks.refreshVaimooSession.mockResolvedValue(session(2, BOB.email));
-		expect(await accounts.switchAccount(BOB.email, () => false)).toBe('cancelled');
+		expect(await accounts.switchAccount(BOB.email, { wanted: () => false })).toBe('cancelled');
 		expect(get(account.token)).toMatchObject({ userId: 1 });
 		expect(accounts.activeEmail()).toBe(ALICE.email);
 		expect(get(accounts.switchingTo)).toBeNull();
@@ -521,7 +521,7 @@ describe('a switch while the previous account is busy', () => {
 		await new Promise(resolve => setTimeout(resolve, 20));
 		expect(get(accounts.switchingTo)).toBe(BOB.email);
 		answer();
-		expect(await switching).toBe('cancelled');
+		expect(await switching).toBe('trip');
 		expect(get(account.token)).toMatchObject({ userId: 1 });
 		expect(get(trip.currentTrip)).not.toBeNull();
 	});
@@ -556,7 +556,7 @@ describe('a switch while the previous account is busy', () => {
 		const switching = accounts.switchAccount(BOB.email);
 		await new Promise(resolve => setTimeout(resolve, 20));
 		answer();
-		expect(await switching).toBe('cancelled');
+		expect(await switching).toBe('trip');
 	});
 
 	it('keeps a bike unlocked meanwhile when adding an account or removing the last one', async () => {
@@ -571,7 +571,7 @@ describe('a switch while the previous account is busy', () => {
 		const removing = accounts.removeAccount(ALICE.email);
 		await new Promise(resolve => setTimeout(resolve, 20));
 		answer();
-		expect(await removing).toBe('cancelled');
+		expect(await removing).toBe('trip');
 		expect(mocks.logOut).not.toHaveBeenCalled();
 
 		trip.currentTrip.set(null);
@@ -582,6 +582,19 @@ describe('a switch while the previous account is busy', () => {
 		expect(await adding).toBe(0);
 		expect(get(accounts.savedAccounts).map(a => a.email)).toEqual([ALICE.email, BOB.email]);
 		expect(get(account.token)).toMatchObject({ userId: 1 });
+		trip.currentTrip.set(null);
+	});
+
+	it('removes nothing when a trip shows up while the other accounts turn out rejected', async () => {
+		const { trip, accounts } = await setup([ALICE, BOB], ALICE);
+		mocks.refreshVaimooSession.mockRejectedValue(new Error('expired'));
+		mocks.loginWithEmel.mockImplementation(async () => {
+			trip.currentTrip.set({ code: 'alice-trip', confirmed: true } as never);
+			throw new InvalidCredentialsError('rejected', null);
+		});
+		expect(await accounts.removeAccount(ALICE.email)).toBe('trip');
+		expect(mocks.logOut).not.toHaveBeenCalled();
+		expect(get(accounts.savedAccounts)).toHaveLength(2);
 		trip.currentTrip.set(null);
 	});
 
