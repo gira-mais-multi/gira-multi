@@ -4,7 +4,7 @@
 // tapping a station picks the station, and a tap on an empty spot only nudges the reminder; none of them starts a
 // route. With a route showing outside a trip, tapping a station only opens it (the route stays), and holding a station
 // makes it the destination. Called from one-line hooks in Gira+'s Map.svelte.
-import { favouriteNotice, favouriteSheetOpen, pick, pickBusy, pickNudge, takeMapSpot, takePick } from './favourites';
+import { favouriteNotice, favouriteSheetOpen, pick, pickBusy, pickNudge, searchOpen, takeMapSpot, takePick } from './favourites';
 import { HOLD_MS, MOVE_TOLERANCE_PX, swallowReleaseClick } from './hold';
 import { reverseGeocode } from './geocoding';
 import { selectedStation, stations } from './map.svelte';
@@ -18,7 +18,9 @@ import { get } from 'svelte/store';
 
 /** A tap on an empty spot drops no destination pin, outside trips as well as during them: that takes a hold. */
 export function holdForDestination(tap?: maplibregl.MapMouseEvent): boolean {
-	if (tap) afterSingleTap(tap, tappedMap);
+	// Not for a tap that closed the search or a menu, nor when something else was opened or the map moved right after it
+	const idle = () => !get(searchOpen) && !get(favouriteSheetOpen) && !pickBusy() && get(selectedStation) == null && get(currentTrip) === null;
+	if (tap && idle()) afterSingleTap(tap, () => idle() && !tap.target.isMoving() && tappedMap());
 	return true;
 }
 
@@ -90,6 +92,7 @@ export function watchMapHold(container: HTMLElement, onHold: (press: PointerEven
  */
 export function pickHold(map: maplibregl.Map, event: PointerEvent, stationLayers: string[], dropPin: (at: { lat: number, lng: number }) => void): boolean {
 	if (event.type === 'pointerup') return true; // Gira+'s check on release: watchMapHold already acted
+	heldMap();
 	if (!pickBusy()) return dropDestination(map, event, stationLayers, dropPin);
 	const rect = map.getCanvasContainer().getBoundingClientRect();
 	const point: [number, number] = [event.clientX - rect.left, event.clientY - rect.top];
@@ -111,7 +114,6 @@ export function pickHold(map: maplibregl.Map, event: PointerEvent, stationLayers
 function dropDestination(map: maplibregl.Map, event: PointerEvent, stationLayers: string[], dropPin: (at: { lat: number, lng: number }) => void) {
 	const rect = map.getCanvasContainer().getBoundingClientRect();
 	const point: [number, number] = [event.clientX - rect.left, event.clientY - rect.top];
-	heldMap();
 	const held = map.queryRenderedFeatures(point, { layers: stationLayers })[0];
 	if (held) return goToStation((held.properties as { serialNumber?: string }).serialNumber);
 	if (get(selectedStation) != null && get(currentTrip) === null) return true; // no menu shows during a trip

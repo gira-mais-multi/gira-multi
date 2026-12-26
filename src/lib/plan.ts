@@ -78,16 +78,25 @@ function metresTo(place: { lat: number, lng: number }) {
 	const at = get(currentPos)?.coords;
 	return at ? distanceBetweenCoords(at.latitude, at.longitude, place.lat, place.lng) * 1000 : Infinity;
 }
-currentPos.subscribe(() => {
+/** Chosen before the phone's first position, so whether it's there is only known once that comes. */
+let unplaced = false;
+currentPos.subscribe(pos => {
 	const destination = get(routeDestination);
-	if (get(alreadyThere) && destination && metresTo(destination) > AWAY_M) alreadyThere.set(false);
+	if (!pos || !destination || !get(alreadyThere)) return;
+	if (metresTo(destination) > (unplaced ? THERE_M : AWAY_M)) alreadyThere.set(false);
+	if (unplaced && !get(planFrom)) replan(); // routing.ts skipped this position, the first it could plan from
+	unplaced = false;
 });
 let lastDestination: { lat: number, lng: number } | null = null;
 routeDestination.subscribe(destination => {
 	// The same spot set again is only its address arriving, or the route planned again
 	const same = destination?.lat === lastDestination?.lat && destination?.lng === lastDestination?.lng;
 	lastDestination = destination;
-	if (!same) alreadyThere.set(destination !== null && get(currentTrip) === null && metresTo(destination) < THERE_M);
+	if (!same) {
+		const outsideTrip = destination !== null && get(currentTrip) === null;
+		unplaced = outsideTrip && !get(currentPos);
+		alreadyThere.set(unplaced || outsideTrip && metresTo(destination) < THERE_M);
+	}
 	if (destination) return;
 	planFrom.set(null);
 	if (get(pick)?.kind === 'from') cancelPick();

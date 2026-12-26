@@ -179,6 +179,26 @@ describe('Plan mode', () => {
 		expect(get(routeDestination)).toBeNull();
 	});
 
+	it('decides about a destination chosen before the phone\'s first position once that comes', async () => {
+		currentPos.set(null);
+		routeDestination.set({ type: 'location', lat: 38.7001, lng: -9.14, name: 'Casa' });
+		await settle();
+		expect(get(currentRoute)).toBeNull();
+		currentPos.set({ ...phone });
+		await settle();
+		expect(get(routeDestination)?.name).toBe('Casa');
+		expect(get(currentRoute)?.origin).toEqual({ lat: 38.70, lng: -9.14 });
+		expect(get(alreadyThere)).toBe(true);
+
+		routeDestination.set(null);
+		currentPos.set(null);
+		routeDestination.set(destination);
+		currentPos.set({ ...phone });
+		await settle();
+		expect(get(alreadyThere)).toBe(false);
+		expect(get(currentRoute)?.origin).toEqual({ lat: 38.70, lng: -9.14 });
+	});
+
 	it('still clears a destination on arriving, and follows the phone during a trip', async () => {
 		routeDestination.set(destination);
 		await settle();

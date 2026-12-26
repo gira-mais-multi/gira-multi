@@ -162,7 +162,7 @@
 		const wanted = () => attempt === addAttempt;
 		const code = await addAccount(email, password, { wanted, mayLeave });
 		if (code === 0 && wanted()) {
-			if (!isActive(email)) showError('trip', email); // saved, but not opened
+			if (!isActive(email)) showError(mayLeave() ? 'failed' : 'trip', email); // saved, but not opened
 			adding = false;
 			newAccountPage.set(false);
 		}
