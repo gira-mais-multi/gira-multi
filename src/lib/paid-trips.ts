@@ -9,15 +9,19 @@ export const isPaidTrip = (trip: CompletedTrip) => (trip.cost ?? 0) > 0;
 
 export const formatTripCost = (cost: number) => `${cost.toFixed(2)}€`;
 
-type AutoLoad = { inView: () => boolean, done: () => boolean, load: () => Promise<void>, settle: () => Promise<void>, limit: number };
+type AutoLoad = { inView: () => boolean, done: () => boolean, count: () => number, load: () => Promise<void>, settle: () => Promise<void>, limit: number };
 
-/** Load pages while the end of the list stays in view, at most `limit`. Returns how many were loaded. */
-export async function loadWhileInView({ inView, done, load, settle, limit }: AutoLoad) {
+/**
+ * Load pages while the end of the list stays in view, at most `limit`. Returns how many were loaded. Gira+'s own loader
+ * returns at once while a page is already on its way, so a page counts only once `count` (the trips loaded) has grown.
+ */
+export async function loadWhileInView({ inView, done, count, load, settle, limit }: AutoLoad) {
 	let pages = 0;
 	while (pages < limit && inView() && !done()) {
+		const before = count();
 		await load();
-		pages++;
 		await settle();
+		if (count() > before) pages++;
 	}
 	return pages;
 }

@@ -138,7 +138,7 @@
 		</div>
 	{/if}
 	{#if paidOnly && trips.length}
-		<PaidTripsLoader load={loadMoreTripHistory} done={loadedAll} found={shown.length} bind:paused={paidPaused} />
+		<PaidTripsLoader load={loadMoreTripHistory} done={loadedAll} loaded={trips.length} found={shown.length} bind:paused={paidPaused} />
 	{/if}
 	{#if !loadedAll}
 		<div class="mx-auto"

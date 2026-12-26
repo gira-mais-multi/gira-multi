@@ -4,7 +4,7 @@
 // nothing. SearchBar.svelte imports `searchLocations` from here instead of from Gira+'s geocoding.ts.
 import { CapacitorHttp } from '@capacitor/core';
 import { reverseGeocode, searchLocations as searchGira, type GeocodingResult } from '$lib/geocoding';
-import { PLUS_CODE, recoverPlusCode, type Coordinates } from '$lib/plus-code';
+import { isFullCode, PLUS_CODE, recoverPlusCode, type Coordinates } from '$lib/plus-code';
 import type { Coord } from '$lib/routing';
 
 /** Short plus codes are completed against this place when no locality follows them: Lisbon's centre. */
@@ -14,6 +14,8 @@ const NUMBER = String.raw`-?\d{1,3}(?:\.\d+)?`;
 const COORDINATES = new RegExp(String.raw`^\s*(${NUMBER})\s*[,;\s]\s*(${NUMBER})\s*$`);
 const URL_IN_TEXT = /https?:\/\/\S+/i;
 const SHORT_LINK_HOSTS = /^(?:maps\.app\.goo\.gl|goo\.gl)$/i;
+/** What Google Maps copies: at least "PV6P+R7". Anything shorter ("24+", "24+7") is part of an ordinary search. */
+const PASTED_CODE = new RegExp(String.raw`(?<!\S)(?=\S{4,8}\+\S{2})${PLUS_CODE.source}(?![^\s,.;)])`, 'i');
 /** A Portuguese postcode ("1100-053"), which sometimes keeps Gira+'s geocoder from finding an address. */
 const POSTCODE = /\b\d{4}-\d{3}\b/;
 
@@ -28,14 +30,29 @@ export function parseCoordinates(text: string): Coordinates | null {
 	return valid(at) ? at : null;
 }
 
-/** What a long Google Maps address names: the place's coordinates (and its name, if any), or else a text to search. */
-export function parseMapsUrl(url: string): { at: Coordinates, name: string | null } | { query: string } | null {
-	let parsed: URL;
+/** A link's text with its %-escapes read; one cut in the middle of a letter only loses that letter. */
+function unescape(text: string) {
+	return text.replace(/(?:%[0-9a-f]{2})+/gi, escaped => {
+		try {
+			return decodeURIComponent(escaped);
+		} catch {
+			return '';
+		}
+	});
+}
+
+function parseUrl(url: string) {
 	try {
-		parsed = new URL(url);
+		return new URL(url);
 	} catch {
 		return null;
 	}
+}
+
+/** What a long Google Maps address names: the place's coordinates (and its name, if any), or else a text to search. */
+export function parseMapsUrl(url: string): { at: Coordinates, name: string | null } | { query: string } | null {
+	const parsed = parseUrl(url);
+	if (!parsed) return null;
 	const host = parsed.hostname.toLowerCase();
 	// The consent page Google puts in front of Maps in the EU carries the real address
 	if (/^consent\.google\./.test(host)) {
@@ -45,10 +62,10 @@ export function parseMapsUrl(url: string): { at: Coordinates, name: string | nul
 	const maps = /^maps\.google\./.test(host) || (/(^|\.)google\.[a-z.]+$/.test(host) && parsed.pathname.startsWith('/maps'));
 	if (!maps) return null;
 
-	const path = decodeURIComponent(parsed.pathname).replace(/\+/g, ' ');
+	const path = unescape(parsed.pathname).replace(/\+/g, ' ');
 	const place = path.match(/\/place\/([^/]+)/)?.[1]?.trim() ?? null;
 	const name = place && !parseCoordinates(place) ? place : null;
-	const full = decodeURIComponent(parsed.href);
+	const full = unescape(parsed.href);
 	// The place itself (!3d lat !4d lng), then a searched point, then the map's centre
 	const pin = full.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
 	if (pin) return { at: { lat: Number(pin[1]), lng: Number(pin[2]) }, name };
@@ -94,7 +111,7 @@ async function placeAt(at: Coordinates, name: string | null, detail: string): Pr
 
 async function fromLink(url: string, rest: string, bias?: Coord | null): Promise<GeocodingResult[] | null> {
 	let target: string | null = url;
-	if (SHORT_LINK_HOSTS.test(new URL(url).hostname)) target = await resolveShortLink(url);
+	if (SHORT_LINK_HOSTS.test(parseUrl(url)?.hostname ?? '')) target = await resolveShortLink(url);
 	const place = target ? parseMapsUrl(target) : null;
 	if (place && 'at' in place && valid(place.at)) return placeAt(place.at, place.name, rest || format(place.at));
 	if (place && 'query' in place) return searchWithRetry(place.query, bias);
@@ -104,7 +121,7 @@ async function fromLink(url: string, rest: string, bias?: Coord | null): Promise
 
 async function fromPlusCode(code: string, locality: string, bias?: Coord | null): Promise<GeocodingResult[]> {
 	let reference: Coordinates | null = LISBON;
-	if (locality) {
+	if (locality && !isFullCode(code)) {
 		// "PV6P+R7 Lisboa": completed against the locality; one outside Gira+'s area isn't found, so it isn't
 		// silently moved into Lisbon
 		reference = (await searchGira(locality, bias))[0] ?? null;
@@ -133,8 +150,8 @@ export async function searchLocations(query: string, bias?: Coord | null): Promi
 		if (found) return found;
 	}
 
-	const code = text.match(PLUS_CODE);
-	if (code && (code.index === 0 || /\s/.test(text[code.index! - 1]))) {
+	const code = text.match(PASTED_CODE);
+	if (code) {
 		const locality = text.slice(code.index! + code[0].length).replace(/^[\s,]+/, '').trim();
 		return fromPlusCode(code[0], locality, bias);
 	}

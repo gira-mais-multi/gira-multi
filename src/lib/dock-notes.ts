@@ -6,6 +6,7 @@ import { Preferences } from '@capacitor/preferences';
 import { derived, get, writable } from 'svelte/store';
 import { hold } from './hold';
 import { selectedStation, type StationInfo } from './map.svelte';
+import { currentTrip } from './trip';
 import { subscribeFirestoreBikes } from './vaimoo-api/firestore';
 import type { VaimooBike } from './vaimoo-api/types';
 
@@ -39,7 +40,10 @@ export function extraFreeDocks(noted: string[], bikes: VaimooBike[], docks: numb
 let loading: Promise<void> | null = null;
 
 export function loadDockNotes(): Promise<void> {
-	loading ??= Preferences.get({ key: STORAGE_KEY }).then(({ value }) => {
+	loading ??= Preferences.get({ key: STORAGE_KEY }).catch(error => {
+		loading = null; // read again next time, so notes that couldn't be read aren't written over
+		throw error;
+	}).then(({ value }) => {
 		try {
 			const parsed = JSON.parse(value ?? '{}') as Record<string, unknown>;
 			const notes: Record<string, string[]> = {};
@@ -87,10 +91,10 @@ export async function removeDockNote(serial: string, dock: string) {
 /**
  * Every bike at the open station, while it has notes: the menu's own list leaves out the bikes it can't unlock, which
  * still fill docks. The query is the menu's own (Firestore shares one listener between them), stopped when the menu
- * closes or moves to another station.
+ * closes or moves to another station, and during a trip, when no menu shows.
  */
 const openStationBikes = writable<{ serial: string, bikes: VaimooBike[] } | null>(null);
-const notedOpenStation = derived([selectedStation, dockNotes], ([serial, notes]) => serial != null && notes[serial]?.length ? serial : null);
+const notedOpenStation = derived([selectedStation, dockNotes, currentTrip], ([serial, notes, trip]) => serial != null && !trip && notes[serial]?.length ? serial : null);
 let stopBikes: (() => void) | null = null;
 let following: string | null = null;
 notedOpenStation.subscribe(serial => {

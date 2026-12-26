@@ -11,6 +11,7 @@
 	import { selectedStation, stations } from '$lib/map.svelte';
 	import { routeDestination } from '$lib/routing';
 	import { t } from '$lib/translations';
+	import { currentTrip } from '$lib/trip';
 	import IconPlus from '@tabler/icons-svelte/icons/plus';
 	import { scale } from 'svelte/transition';
 
@@ -32,7 +33,7 @@
 		const destination = favourite.destination;
 		if (takePick(destination)) return dismissSearchBar(); // choosing Plan mode's starting point
 		const station = destination.type === 'station' && stations.value.find(s => s.serialNumber === destination.stationSerial && s.assetStatus === 'active');
-		selectedStation.set(station ? station.serialNumber : null);
+		selectedStation.set(station && $currentTrip === null ? station.serialNumber : null); // no station menu during a trip
 		if (station) routeDestination.set({ type: 'station', lat: station.latitude, lng: station.longitude, name: station.name, stationSerial: station.serialNumber });
 		else routeDestination.set({ type: 'location', lat: destination.lat, lng: destination.lng, name: destination.name });
 		dismissSearchBar();

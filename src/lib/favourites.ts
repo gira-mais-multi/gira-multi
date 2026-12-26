@@ -69,8 +69,14 @@ function valid(entry: unknown): entry is Favourite {
 
 export function loadFavourites(): Promise<void> {
 	loaded ??= (async () => {
+		let value: string | null;
 		try {
-			const { value } = await Preferences.get({ key: STORAGE_KEY });
+			({ value } = await Preferences.get({ key: STORAGE_KEY }));
+		} catch (e) {
+			loaded = null; // read again next time: saving now would write over the favourites that couldn't be read
+			throw e;
+		}
+		try {
 			if (value) favourites.set((JSON.parse(value) as unknown[]).filter(valid));
 		} catch (e) {
 			console.error('Failed to load favourites', e);
@@ -368,4 +374,4 @@ export function twoTap(onArmed: (armed: boolean) => void, windowMs = REMOVE_CONF
 	};
 }
 
-void loadFavourites();
+loadFavourites().catch(e => console.error('Failed to read favourites', e));

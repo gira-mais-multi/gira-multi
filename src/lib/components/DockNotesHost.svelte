@@ -8,7 +8,7 @@
 
 	let station = $state<StationInfo | null>(null);
 
-	onMount(() => void loadDockNotes());
+	onMount(() => void loadDockNotes().catch(error => console.error('Failed to load dock notes', error)));
 
 	onDestroy(dockNotesFor.subscribe(next => {
 		if (!next) return;

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
-import { dismissDockCheck, dockCheck } from './dock-check';
+import { dismissDockCheck, dockCheck, dockProblem } from './dock-check';
 import { GHOST_TRIP_AFTER_MS, ghostTripReset, ghostTripSignal, ghostTripStillOpen, offerOtherAccount, setGhostTripHandler, setTripDockedListener } from './ghost-trip';
 
 const kind = () => get(dockCheck)?.kind ?? null;
@@ -50,6 +50,25 @@ describe('ghost trip detection', () => {
 		dismissDockCheck();
 		ghostTripStillOpen('123', GHOST_TRIP_AFTER_MS + 15_000);
 		expect(kind()).toBeNull();
+	});
+
+	it('waits afresh when the bike is docked again after a problem', () => {
+		ghostTripSignal('123', 0);
+		dockProblem('123');
+		ghostTripSignal('123', 90_000);
+		expect(kind()).toBe('waiting');
+		ghostTripStillOpen('123', GHOST_TRIP_AFTER_MS);
+		expect(kind()).toBe('waiting');
+		ghostTripStillOpen('123', 90_000 + GHOST_TRIP_AFTER_MS);
+		expect(kind()).toBe('stuck');
+	});
+
+	it('still says the trip is stuck after a dismissed problem', () => {
+		ghostTripSignal('123', 0);
+		dockProblem('123');
+		dismissDockCheck();
+		ghostTripStillOpen('123', GHOST_TRIP_AFTER_MS);
+		expect(kind()).toBe('stuck');
 	});
 
 	it('starts over after a reset, e.g. on coming back to the account', () => {

@@ -120,6 +120,26 @@ describe('searchLocations', () => {
 		expect(mocks.search).toHaveBeenCalledWith('Porto', undefined);
 	});
 
+	it('needs no locality for a full plus code', async () => {
+		mocks.search.mockResolvedValue([]);
+		const [place] = await searchLocations('8CCGPV6P+R7, 1100-053 Lisboa');
+		expect(place.detail).toBe('8CCGPV6P+R7');
+		expect(mocks.search).not.toHaveBeenCalled();
+	});
+
+	it('leaves a plus sign in an ordinary search alone', async () => {
+		for (const query of ['Farmácia 24+', '24+7', 'Café 2+2']) {
+			await searchLocations(query);
+			expect(mocks.search).toHaveBeenLastCalledWith(query, undefined);
+		}
+	});
+
+	it('reads a link cut in the middle of a letter, and searches the text around a broken one', async () => {
+		expect(await searchLocations('https://www.google.com/maps/place/Caf%C3/@38.7,-9.1,17z')).toEqual([{ name: 'Caf', detail: '38.70000, -9.10000', lat: 38.7, lng: -9.1 }]);
+		await searchLocations('Rua Augusta http://[');
+		expect(mocks.search).toHaveBeenLastCalledWith('Rua Augusta', undefined);
+	});
+
 	it('tries an address once more without its postcode', async () => {
 		mocks.search.mockResolvedValueOnce([]).mockResolvedValueOnce([{ name: 'Rua Augusta 100', detail: 'Lisboa', lat: 1, lng: 2 }]);
 		expect(await searchLocations('Rua Augusta 100, 1100-053 Lisboa')).toHaveLength(1);

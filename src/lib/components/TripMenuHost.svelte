@@ -8,7 +8,7 @@
 
 	let request = $state<{ trip: CompletedTrip, email: boolean } | null>(null);
 
-	onMount(() => void loadTripMarks());
+	onMount(() => void loadTripMarks().catch(error => console.error('Failed to load trip marks', error)));
 
 	onDestroy(tripMenu.subscribe(next => {
 		if (!next) return;

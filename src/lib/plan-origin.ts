@@ -1,5 +1,5 @@
 // Gira+ Multi: Plan mode's starting point. While it's set, Gira+'s route planner starts from it instead of the phone's
-// position, and the phone's movement doesn't re-plan or end the route (two one-line hooks in routing.ts). Kept apart
+// position, and the phone's movement doesn't re-plan or end the route (one-line hooks in routing.ts). Kept apart
 // from plan.ts, which reacts to Gira+'s routing, so routing.ts can import this without a cycle.
 import { get, writable } from 'svelte/store';
 import type { SearchHistoryEntry } from './search-history';
@@ -11,9 +11,16 @@ export function planning() {
 	return get(planFrom) !== null;
 }
 
+/** The start the planner last read, to tell a route from a start that changed while it was being worked out. */
+let usedStart: SearchHistoryEntry | null = null;
+
+/** True when the start changed since the planner read it, so what it's working out is no longer the route asked for. */
+export const planStartChanged = () => get(planFrom) !== usedStart;
+
 /** The phone's position as Gira+'s planner reads it, or the plan's starting point standing in for it. */
 export function withPlanOrigin<T extends { coords: { latitude: number, longitude: number } }>(position: T | null): T | null {
 	const from = get(planFrom);
+	usedStart = from;
 	if (!from) return position;
 	return { ...position, coords: { ...position?.coords, latitude: from.lat, longitude: from.lng } } as T;
 }

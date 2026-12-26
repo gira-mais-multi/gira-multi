@@ -23,6 +23,7 @@ vi.mock('$lib/vaimoo-api/firestore', () => ({
 
 import { addDockNote, dockNotes, extraFreeDocks, normalizeDock, openStationDockNotes, removeDockNote, withDockNotes } from '$lib/dock-notes';
 import { selectedStation } from '$lib/map.svelte';
+import { currentTrip, type ActiveTrip } from '$lib/trip';
 
 const bike = (dock: string | null, available = true) => ({ DockingPointVisualId: dock, IsAvaliable: available }) as VaimooBike;
 const station = { serialNumber: '481', docks: 10, freeDocks: 3 } as StationInfo;
@@ -92,8 +93,12 @@ describe('dock notes', () => {
 		expect(withDockNotes(station, get(openStationDockNotes))).toBe(4);
 		// another station's numbers are never touched
 		expect(withDockNotes({ ...station, serialNumber: '99' }, get(openStationDockNotes))).toBe(3);
-		selectedStation.set(null);
+		currentTrip.set({ code: 'T1' } as ActiveTrip); // no menu during a trip
 		expect(mocks.listeners[0].stopped).toBe(true);
+		currentTrip.set(null);
+		expect(mocks.listeners).toHaveLength(2);
+		selectedStation.set(null);
+		expect(mocks.listeners[1].stopped).toBe(true);
 		expect(withDockNotes(station, get(openStationDockNotes))).toBe(3);
 	});
 });

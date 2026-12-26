@@ -28,11 +28,15 @@ export function loadTripMarks() {
 			falseTrips.set(new Set);
 		}
 		emailText.set(text ?? '');
-	})();
+	})().catch(error => {
+		loaded = null; // read again next time, so marks that couldn't be read aren't written over
+		throw error;
+	});
 	return loaded;
 }
 
 export async function toggleFalseTrip(id: string) {
+	await loadTripMarks();
 	let next = new Set<string>;
 	falseTrips.update(marks => {
 		next = new Set(marks);

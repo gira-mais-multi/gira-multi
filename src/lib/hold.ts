@@ -30,17 +30,22 @@ export function swallowReleaseClick(lifted = false) {
 		clearTimeout(timer);
 		timer = setTimeout(stop, CLICK_WINDOW_MS);
 	};
+	// The first finger down again means the holding one is gone: this is a new tap, and its click counts
+	const pressedAgain = (event: PointerEvent) => {
+		if (event.isPrimary) stop();
+	};
+	const ends = ['pointerup', 'pointercancel', 'touchend', 'touchcancel'];
 	const stop = () => {
 		clearTimeout(timer);
 		window.removeEventListener('click', swallow, true);
 		window.removeEventListener('mousedown', keepFocus, true);
-		window.removeEventListener('pointerup', released, true);
-		window.removeEventListener('touchend', released, true);
+		window.removeEventListener('pointerdown', pressedAgain, true);
+		for (const type of ends) window.removeEventListener(type, released, true);
 	};
 	window.addEventListener('click', swallow, true);
 	window.addEventListener('mousedown', keepFocus, true);
-	window.addEventListener('pointerup', released, true);
-	window.addEventListener('touchend', released, true);
+	window.addEventListener('pointerdown', pressedAgain, true);
+	for (const type of ends) window.addEventListener(type, released, true);
 	if (lifted) released();
 	else timer = setTimeout(stop, 10_000); // in case the release is never seen
 }

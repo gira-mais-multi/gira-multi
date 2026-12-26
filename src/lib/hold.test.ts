@@ -57,6 +57,22 @@ describe('hold', () => {
 		opened.remove();
 	});
 
+	it('lets the next tap through at once, however the hold\'s finger left', () => {
+		for (const end of ['pointerup', 'pointercancel', null]) {
+			press();
+			vi.advanceTimersByTime(HOLD_MS);
+			if (end) node.dispatchEvent(new PointerEvent(end, { bubbles: true }));
+			const next = document.createElement('button');
+			const pressed = vi.fn();
+			next.addEventListener('click', pressed);
+			document.body.append(next);
+			next.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true }));
+			next.click();
+			expect(pressed, String(end)).toHaveBeenCalledOnce();
+			next.remove();
+		}
+	});
+
 	it('leaves a short tap alone', () => {
 		press();
 		vi.advanceTimersByTime(200);

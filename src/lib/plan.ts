@@ -6,6 +6,7 @@
 // a trip starting) hands the route back to Gira+'s normal routing from the phone. Clearing the destination keeps the
 // start, ready for another destination.
 import { get } from 'svelte/store';
+import { token } from './account';
 import { pick } from './favourites';
 import { planFrom } from './plan-origin';
 import { currentRoute, routeDestination } from './routing';
@@ -38,7 +39,12 @@ let following: unknown = null;
 planFrom.subscribe(from => {
 	if (from === following) return;
 	following = from;
+	if (from && get(currentTrip)) return planFrom.set(null); // a held spot named only once a trip had started
 	if (from) replan();
+});
+// Logging out ends the plan along with the route
+token.subscribe(session => {
+	if (session === null) planFrom.set(null);
 });
 // A trip starting ends the plan
 currentTrip.subscribe(trip => {

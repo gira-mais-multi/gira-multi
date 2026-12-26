@@ -8,7 +8,12 @@
 	import { t } from '$lib/translations';
 	import IconRoute from '@tabler/icons-svelte/icons/route';
 
-	const compact = $derived(($currentRoute?.legs.length ?? 1) > 1);
+	// The last route's, as the times line keeps showing it while it folds away after the route is cleared
+	let legs = $state($currentRoute?.legs.length ?? 1);
+	$effect(() => {
+		if ($currentRoute) legs = $currentRoute.legs.length;
+	});
+	const compact = $derived(legs > 1);
 
 	function start() {
 		chooseStart();

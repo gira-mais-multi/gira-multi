@@ -75,6 +75,26 @@ describe('Plan mode', () => {
 		expect(get(currentRoute)?.origin).toEqual({ lat: 38.70, lng: -9.14 });
 	});
 
+	it('shows the route from the last start chosen, also when it changes while a route is being worked out', async () => {
+		routeDestination.set(destination);
+		planFrom.set(home);
+		planFrom.set({ ...home, lat: 38.72, name: 'Trabalho' }); // before the route from home is in
+		await settle();
+		await settle();
+		expect(get(currentRoute)?.origin).toEqual({ lat: 38.72, lng: -9.15 });
+		planFrom.set(home);
+		endPlan();
+		await settle();
+		await settle();
+		expect(get(currentRoute)?.origin).toEqual({ lat: 38.70, lng: -9.14 });
+	});
+
+	it('takes no start during a trip, such as a held spot named only after the trip began', () => {
+		currentTrip.set({ code: 'T1' } as ActiveTrip);
+		planFrom.set(home);
+		expect(get(planFrom)).toBeNull();
+	});
+
 	it('keeps its start when the destination is cleared, for the next one', async () => {
 		planFrom.set(home);
 		routeDestination.set(destination);

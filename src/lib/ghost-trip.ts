@@ -2,7 +2,7 @@
 // learns. backend-sync reports Gira+'s own trip-end signal (the bike document says LOCKED with no trip) and every regular
 // poll that still finds the trip; the dock check shows "waiting" from the signal and "stuck" once the trip has stayed
 // open that long after it, where the rider can open the account picker. Nothing is requested or reported for this.
-import { dockCheckReset, dockSignalled, dockStuck } from '$lib/dock-check';
+import { dockCheckReset, dockHadProblem, dockSignalled, dockStuck } from '$lib/dock-check';
 
 /** How long VAIMOO may keep a trip open after its bike reported being docked before it counts as a ghost trip. */
 export const GHOST_TRIP_AFTER_MS = 2 * 60_000;
@@ -27,9 +27,17 @@ export function offerOtherAccount() {
 	return handler?.() ?? false;
 }
 
-/** The trip's bike reported being docked with no trip. Only the first report of a trip counts. */
+/**
+ * The trip's bike reported being docked with no trip. Only the first report of a trip counts, unless the bike reported
+ * a problem since: docked again, the wait starts over.
+ */
 export function ghostTripSignal(tripCode: string, now = Date.now()) {
-	if (watch?.tripCode === tripCode) return;
+	if (watch?.tripCode === tripCode) {
+		if (watch.stuck || !dockHadProblem(tripCode)) return;
+		watch.signalledAt = now;
+		dockSignalled(tripCode);
+		return;
+	}
 	watch = { tripCode, signalledAt: now, stuck: false };
 	dockedListener?.(tripCode);
 	dockSignalled(tripCode);

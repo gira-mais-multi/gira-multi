@@ -7,7 +7,7 @@
 	import { safeInsets } from '$lib/ui.svelte';
 	import { onMount } from 'svelte';
 
-	let { load, done, found, paused = $bindable(false) }: { load: () => Promise<void>, done: boolean, found: number, paused?: boolean } = $props();
+	let { load, done, loaded, found, paused = $bindable(false) }: { load: () => Promise<void>, done: boolean, loaded: number, found: number, paused?: boolean } = $props();
 
 	let sentinel: HTMLDivElement | undefined = $state();
 	let inView = false;
@@ -20,7 +20,7 @@
 		running = true;
 		paused = false;
 		try {
-			const pages = await loadWhileInView({ inView: () => inView, done: () => done, load, settle, limit: PAID_AUTO_PAGES });
+			const pages = await loadWhileInView({ inView: () => inView, done: () => done, count: () => loaded, load, settle, limit: PAID_AUTO_PAGES });
 			paused = pages === PAID_AUTO_PAGES && inView && !done;
 		} finally {
 			running = false;
@@ -33,7 +33,10 @@
 			if (inView && !paused) void run();
 		}, { rootMargin: '128px' });
 		if (sentinel) observer.observe(sentinel);
-		return () => observer.disconnect();
+		return () => {
+			observer.disconnect();
+			inView = false; // switched off or closed: no more pages
+		};
 	});
 </script>
 

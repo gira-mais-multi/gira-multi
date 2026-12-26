@@ -111,7 +111,7 @@ function dropDestination(map: maplibregl.Map, event: PointerEvent, stationLayers
 	const point: [number, number] = [event.clientX - rect.left, event.clientY - rect.top];
 	const held = map.queryRenderedFeatures(point, { layers: stationLayers })[0];
 	if (held) return goToStation((held.properties as { serialNumber?: string }).serialNumber);
-	if (get(selectedStation) != null) return true;
+	if (get(selectedStation) != null && get(currentTrip) === null) return true; // no menu shows during a trip
 	const at = map.unproject(point);
 	if (planning()) planDestination(at);
 	else dropPin(at);
@@ -121,13 +121,14 @@ function dropDestination(map: maplibregl.Map, event: PointerEvent, stationLayers
 
 /**
  * A held station becomes the destination and opens, as Gira+'s tap does without a route; also over an open station
- * menu, so a station opened with a tap can be held next. In Plan mode the start stays.
+ * menu, so a station opened with a tap can be held next. In Plan mode the start stays. During a trip there's no menu to
+ * open, and one left selected would pop up when the trip ends.
  */
 function goToStation(serial: string | undefined) {
 	const station = stations.value.find(candidate => candidate.serialNumber === serial);
 	if (!station) return true;
 	swallowReleaseClick(); // the release's click would reach the station as a tap
-	selectedStation.set(station.serialNumber);
+	if (get(currentTrip) === null) selectedStation.set(station.serialNumber);
 	routeDestination.set({ type: 'station', lat: station.latitude, lng: station.longitude, name: station.name, stationSerial: station.serialNumber });
 	return true;
 }

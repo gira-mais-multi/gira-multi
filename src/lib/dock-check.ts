@@ -13,7 +13,7 @@ export const dockCheck = writable<DockCheck | null>(null);
 
 let current: DockCheck | null = null;
 /** A stuck or problem card the rider dismissed: if its trip ends after all, the card still says so. */
-let dismissed: string | null = null;
+let dismissed: DockCheck | null = null;
 let endedTimer: ReturnType<typeof setTimeout> | undefined;
 
 function show(next: DockCheck | null) {
@@ -29,9 +29,15 @@ export function dockSignalled(tripCode: string) {
 	show({ kind: 'waiting', tripCode });
 }
 
-/** The trip stayed open long after its bike reported being docked. */
+/** The bike's last word on this trip was a problem, whether or not the rider dismissed the card. */
+export function dockHadProblem(tripCode: string) {
+	const last = current ?? dismissed;
+	return last?.tripCode === tripCode && last.kind === 'problem';
+}
+
+/** The trip stayed open long after its bike reported being docked. Dismissing an earlier problem doesn't hide this. */
 export function dockStuck(tripCode: string) {
-	if (current?.tripCode !== tripCode || current.kind === 'stuck') return;
+	if (current?.kind === 'stuck' || (current?.tripCode !== tripCode && !dockHadProblem(tripCode))) return;
 	show({ kind: 'stuck', tripCode });
 }
 
@@ -43,7 +49,7 @@ export function dockProblem(tripCode: string) {
 
 /** The trip ended. Says so only if the card was already following that trip, then clears itself. */
 export function dockTripEnded(tripCode: string) {
-	const following = current?.tripCode === tripCode || dismissed === tripCode;
+	const following = current?.tripCode === tripCode || dismissed?.tripCode === tripCode;
 	if (!following || current?.kind === 'ended') return;
 	dismissed = null;
 	show({ kind: 'ended', tripCode });
@@ -59,6 +65,6 @@ export function dockCheckReset() {
 
 /** "Not now" on the card. */
 export function dismissDockCheck() {
-	if (current?.kind === 'stuck' || current?.kind === 'problem') dismissed = current.tripCode;
+	if (current?.kind === 'stuck' || current?.kind === 'problem') dismissed = current;
 	show(null);
 }

@@ -91,9 +91,19 @@ describe('choosing a favourite\'s place on the map', () => {
 			expect(pickHold(map, hold, ['points'], at => dropped.push(at))).toBe(true);
 			expect(dropped).toHaveLength(2);
 
+			// During a trip a held station is only the destination: no menu shows then, and it doesn't block the next hold
+			onStation = true;
+			expect(pickHold(map, hold, ['points'], at => dropped.push(at))).toBe(true);
+			expect(get(routeDestination)?.name).toBe('481 - Cais do Sodré');
+			expect(get(selectedStation)).toBeNull();
+			onStation = false;
+			selectedStation.set('sodre'); // Gira+'s own tap on a station
+			expect(pickHold(map, hold, ['points'], at => dropped.push(at))).toBe(true);
+			expect(dropped).toHaveLength(3);
+
 			// Gira+'s own check when the finger lifts finds the hold already done
 			expect(pickHold(map, { ...hold, type: 'pointerup' } as PointerEvent, ['points'], at => dropped.push(at))).toBe(true);
-			expect(dropped).toHaveLength(2);
+			expect(dropped).toHaveLength(3);
 		} finally {
 			currentTrip.set(null);
 			selectedStation.set(null);

@@ -8,7 +8,7 @@ import { distanceBetweenCoords } from '$lib/utils';
 import { errorMessages } from '$lib/ui.svelte';
 import { t } from '$lib/translations';
 import { osrmRoute, osrmTable, type Coord, type OsrmRoute } from '$lib/osrm';
-import { planning, withPlanOrigin } from '$lib/plan-origin'; // Gira+ Multi: Plan mode
+import { planning, planStartChanged, withPlanOrigin } from '$lib/plan-origin'; // Gira+ Multi: Plan mode
 
 export type { Coord } from '$lib/osrm';
 export type LocationDestination = Coord & {
@@ -259,7 +259,7 @@ async function recomputeRoute() {
 	if (!destination) return;
 	if (computing) {
 		// A computation for another spot is in flight; rerun when it finishes
-		if (!sameRoutingDestination(computing, destination)) recomputeQueued = true;
+		if (!sameRoutingDestination(computing, destination) || planStartChanged()) recomputeQueued = true; // Gira+ Multi: or from another start
 		return;
 	}
 	const pos = withPlanOrigin(get(currentPos)); // Gira+ Multi: a plan's own starting point
@@ -270,7 +270,7 @@ async function recomputeRoute() {
 		const origin = { lat: pos.coords.latitude, lng: pos.coords.longitude };
 		const route = await computeRoute(origin, destination, get(currentTrip) !== null);
 		const current = get(routeDestination);
-		if (!current || !sameRoutingDestination(current, destination)) return; // destination changed meanwhile
+		if (!current || !sameRoutingDestination(current, destination) || planStartChanged()) return; // destination (Gira+ Multi: or start) changed meanwhile
 		if (!route) {
 			lastFailedAt = Date.now();
 			errorMessages.add(get(t)('no_route_found'));
