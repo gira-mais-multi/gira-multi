@@ -1,11 +1,9 @@
 <script lang="ts">
-	// Gira+ Multi: the favourites at the top of the search list, in one row that scrolls sideways: Home and Work as
-	// discs with filled icons, saved stations as small cards with their live bikes and free docks, then named places
-	// with their own icon. Empty Home and Work slots and "Add" start a pick in the search. Tap goes there like a recent
+	// Gira+ Multi: the favourites at the top of the search list, in one row of discs that scrolls sideways: Home and
+	// Work with filled icons, then saved stations and named places with their own icon. Empty Home and Work slots and "Add" start a pick in the search. Tap goes there like a recent
 	// search; press and hold edits (or hides an empty slot).
-	import StationCard from '$lib/components/StationCard.svelte';
 	import PlanStart from '$lib/components/PlanStart.svelte';
-	import FavouriteIcon, { SLOT_ICONS, SLOT_ICONS_FILLED } from '$lib/components/FavouriteIcon.svelte';
+	import FavouriteIcon, { SLOT_ICONS } from '$lib/components/FavouriteIcon.svelte';
 	import { emptySlots, favouriteLabel, favouriteMenu, hideSlot, pick, sortedFavourites, takePick, type Favourite, type SlotKind } from '$lib/favourites';
 	import { hold } from '$lib/hold';
 	import { dismissSearchBar, focusSearchBar } from '$lib/components/SearchBar.svelte';
@@ -21,7 +19,6 @@
 	const reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 	// Only a tile saved while the row is open scales in, not the whole row each time the search opens
 	const shownAtStart = new Set($sortedFavourites.map(f => f.id));
-	// the same tile look as StationCard
 	const tile = 'bg-background dark:bg-background-secondary shadow-[0_0_12px_var(--color-shadow)] dark:shadow-[inset_0_0_0_1px_var(--color-background-tertiary)]';
 	const press = 'transition-transform duration-100 motion-reduce:transition-none group-active:scale-95';
 	const label = 'mt-1.5 max-w-full flex items-center justify-center gap-[3px] text-xs font-semibold';
@@ -76,24 +73,13 @@
 	<div bind:this={row} onscroll={measure} class="flex overflow-x-auto px-2.5 pt-1 pb-3 snap-x snap-proximity overscroll-x-contain"
 		style:scrollbar-width="none" style:mask-image={more ? fade : undefined} style:-webkit-mask-image={more ? fade : undefined}>
 		{#each $sortedFavourites as favourite (favourite.id)}
-			{@const isStation = favourite.destination.type === 'station'}
-			<button class="group shrink-0 flex flex-col items-center snap-start {isStation ? 'w-[100px]' : 'w-[60px]'}"
+			<button class="group shrink-0 flex flex-col items-center snap-start w-[60px]"
 				in:scale={{ duration: reducedMotion || shownAtStart.has(favourite.id) ? 0 : 220, start: 0.6 }} onclick={() => go(favourite)}
 				use:hold={{ onHold: () => favouriteMenu.set({ kind: 'edit', favourite }), press: false }} aria-label={$favouriteLabel(favourite)}>
-				{#if isStation}
-					<StationCard stationSerial={favourite.destination.type === 'station' ? favourite.destination.stationSerial : null} class={press} />
-				{:else}
-					<span class="flex items-center justify-center w-12 h-12 rounded-full text-primary {tile} {press}">
-						<FavouriteIcon {favourite} />
-					</span>
-				{/if}
-				<span class="{label} text-info">
-					{#if isStation && favourite.kind !== 'other'}
-						{@const Glyph = SLOT_ICONS_FILLED[favourite.kind]}
-						<Glyph class="text-primary shrink-0" size={12} />
-					{/if}
-					<span class="min-w-0 truncate">{short(favourite)}</span>
+				<span class="flex items-center justify-center w-12 h-12 rounded-full text-primary {tile} {press}">
+					<FavouriteIcon {favourite} />
 				</span>
+				<span class="{label} text-info"><span class="min-w-0 truncate">{short(favourite)}</span></span>
 			</button>
 		{/each}
 		{#each $pick ? [] : $emptySlots as kind (kind)}

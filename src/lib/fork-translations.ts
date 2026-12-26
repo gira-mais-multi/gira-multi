@@ -261,10 +261,6 @@ export const forkTranslations = {
 		en: 'New place for {{name}}',
 		pt: 'Novo local para {{name}}',
 	},
-	multi_fav_station_closed: {
-		en: 'Closed',
-		pt: 'Fechada',
-	},
 	multi_fav_name_icon: {
 		en: 'Name and icon',
 		pt: 'Nome e ícone',
@@ -272,10 +268,6 @@ export const forkTranslations = {
 	multi_fav_other_sub: {
 		en: 'Give it a name and icon',
 		pt: 'Dar nome e ícone',
-	},
-	multi_fav_other_sub_station: {
-		en: 'Give it a name',
-		pt: 'Dar nome',
 	},
 	multi_fav_stops_being: {
 		en: 'No longer {{name}}',
@@ -308,14 +300,6 @@ export const forkTranslations = {
 	multi_fav_remove_confirm: {
 		en: 'Tap again to remove',
 		pt: 'Toque de novo para remover',
-	},
-	multi_fav_bikes_short: {
-		en: 'Bikes',
-		pt: 'Bic.',
-	},
-	multi_fav_docks_short: {
-		en: 'Docks',
-		pt: 'Docas',
 	},
 	multi_fav_saved: {
 		en: 'Saved',
@@ -372,6 +356,10 @@ export const forkTranslations = {
 	multi_resume_route: {
 		en: 'Resume route',
 		pt: 'Retomar rota',
+	},
+	multi_map_hold_hint: {
+		en: 'Hold the map to go there',
+		pt: 'Mantenha premido para ir até lá',
 	},
 	multi_plan_pick_placeholder: {
 		en: 'Starting point',

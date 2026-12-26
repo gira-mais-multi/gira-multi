@@ -96,7 +96,7 @@ describe('Plan mode steers the route planner of Gira+ through two hooks', () => 
 
 	it('the planner reads its origin through the plan, and the phone moving is ignored while planning', () => {
 		expect(routing).toMatch(/const pos = withPlanOrigin\(get\(currentPos\)\);[^\n]*\n\tif \(!pos\) return;[\s\S]*?const origin = \{ lat: pos\.coords\.latitude, lng: pos\.coords\.longitude \};/);
-		expect(routing).toMatch(/currentPos\.subscribe\(pos => \{\n\tif \(!pos \|\| planning\(\)\) return;/);
+		expect(routing).toMatch(/currentPos\.subscribe\(pos => \{\n\tif \(!pos \|\| keepsRoute\(\)\) return;/);
 	});
 
 	it('a destination with no route is planned again (how the plan re-plans from a new start)', () => {

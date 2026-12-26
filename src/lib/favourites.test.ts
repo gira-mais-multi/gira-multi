@@ -41,7 +41,7 @@ describe('favourites', () => {
 		expect(summary()).toEqual([['other', 'Piscina', 'Rua do Ginásio']]);
 	});
 
-	it('keeps a place\'s icon, draws old and unknown icons as the map pin, and never rewrites them', async () => {
+	it('keeps an icon, draws old and unknown ones as the map pin or a station\'s bike, and never rewrites them', async () => {
 		await saveFavourite(place('Ginásio', 38.71), 'other', 'Ginásio', 'barbell');
 		await saveFavourite(sodre, 'other', 'Cais', 'heart');
 		// A favourite from before icons, and one with an icon this version doesn't know
@@ -53,7 +53,9 @@ describe('favourites', () => {
 
 		const byLabel = (label: string) => get(favourites).find(f => f.label === label)!;
 		expect(placeIcon(byLabel('Ginásio'))).toBe('barbell');
-		expect(byLabel('Cais').icon).toBeUndefined(); // stations get no icon
+		expect(placeIcon(byLabel('Cais'))).toBe('heart');
+		// a station saved before stations had icons
+		expect(placeIcon({ ...byLabel('Cais'), icon: undefined })).toBe('bike');
 		expect(placeIcon(byLabel('Mãe'))).toBe('map-pin');
 		expect(placeIcon(byLabel('Lago'))).toBe('map-pin');
 

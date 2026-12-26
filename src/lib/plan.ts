@@ -7,10 +7,12 @@
 import { derived, get } from 'svelte/store';
 import { token } from './account';
 import { cancelPick, pick } from './favourites';
-import { planFrom, sameStart } from './plan-origin';
+import { currentPos } from './location';
+import { alreadyThere, planFrom, sameStart } from './plan-origin';
 import { currentRoute, routeDestination } from './routing';
 import type { SearchHistoryEntry } from './search-history';
 import { currentTrip } from './trip';
+import { distanceBetweenCoords } from './utils';
 
 export { planFrom, planning } from './plan-origin';
 
@@ -65,7 +67,27 @@ planFrom.subscribe(from => {
 	if (get(currentTrip)) return planFrom.set(null); // chosen just before a trip started
 	replan();
 });
+/**
+ * A destination this close when chosen counts as where the phone is: a little over the 40 m at which Gira+ clears a
+ * route as reached (routing.ts), as a position can be off by that much. Further than AWAY_M, the rider has left, and
+ * coming back is arriving.
+ */
+const THERE_M = 60;
+const AWAY_M = 120;
+function metresTo(place: { lat: number, lng: number }) {
+	const at = get(currentPos)?.coords;
+	return at ? distanceBetweenCoords(at.latitude, at.longitude, place.lat, place.lng) * 1000 : Infinity;
+}
+currentPos.subscribe(() => {
+	const destination = get(routeDestination);
+	if (get(alreadyThere) && destination && metresTo(destination) > AWAY_M) alreadyThere.set(false);
+});
+let lastDestination: { lat: number, lng: number } | null = null;
 routeDestination.subscribe(destination => {
+	// The same spot set again is only its address arriving, or the route planned again
+	const same = destination?.lat === lastDestination?.lat && destination?.lng === lastDestination?.lng;
+	lastDestination = destination;
+	if (!same) alreadyThere.set(destination !== null && get(currentTrip) === null && metresTo(destination) < THERE_M);
 	if (destination) return;
 	planFrom.set(null);
 	if (get(pick)?.kind === 'from') cancelPick();
@@ -74,7 +96,9 @@ routeDestination.subscribe(destination => {
 token.subscribe(session => {
 	if (session === null) planFrom.set(null);
 });
-// A trip starting ends the plan
+// A trip starting ends the plan, and from then on the phone's movement counts
 currentTrip.subscribe(trip => {
-	if (trip && get(planFrom)) endPlan();
+	if (!trip) return;
+	alreadyThere.set(false);
+	if (get(planFrom)) endPlan();
 });

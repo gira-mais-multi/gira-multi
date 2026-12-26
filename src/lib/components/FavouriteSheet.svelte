@@ -1,13 +1,12 @@
 <script lang="ts">
 	// Gira+ Multi: the favourites sheet, sliding up from the bottom like Gira+'s station sheet. "save": a held station,
-	// search result or recent search becomes Home, Work or a named favourite ("Other": name and, for a place, an icon);
+	// search result or recent search becomes Home, Work or a named favourite ("Other": name and icon);
 	// a pick that would undo another favourite comes here to confirm, with the warning in orange. "edit": a held
 	// favourite gets a new name or icon, a new place, or is removed (two taps).
 	import FavouriteIcon, { PLACE_ICON_COMPONENTS, SLOT_ICONS_FILLED } from '$lib/components/FavouriteIcon.svelte';
-	import StationCard from '$lib/components/StationCard.svelte';
 	import { focusSearchBar } from '$lib/components/SearchBar.svelte';
 	import {
-		confirmSaved, editFavourite, favouriteLabel, favourites, moveFavourite, pick, PLACE_ICONS, placeIcon, removeFavourite, saveEffects,
+		confirmSaved, editFavourite, favouriteLabel, favourites, iconChoices, moveFavourite, pick, placeIcon, removeFavourite, saveEffects,
 		saveFavourite, twoTap, type Favourite, type FavouriteKind, type FavouriteMenuRequest, type PlaceIcon,
 	} from '$lib/favourites';
 	import { t } from '$lib/translations';
@@ -28,7 +27,6 @@
 	// svelte-ignore state_referenced_locally
 	const confirming = request.kind === 'save' ? request.pick ?? null : null;
 	const isStation = destination.type === 'station';
-	const stationSerial = destination.type === 'station' ? destination.stationSerial : null;
 
 	/** "509 - Fonte Nova" → "Fonte Nova", with "Estação 509" as the line below. */
 	const parts = destination.name.split(/\s[-–]\s/);
@@ -37,7 +35,8 @@
 
 	let naming = $state(false);
 	let name = $state('');
-	let icon = $state<PlaceIcon>('map-pin');
+	const icons = iconChoices(destination);
+	let icon = $state<PlaceIcon>(icons[0]);
 	let input = $state<HTMLInputElement>();
 	let armed = $state(false);
 	const remover = twoTap(on => armed = on);
@@ -92,7 +91,7 @@
 
 	async function askName() {
 		name = editing ? editing.label : shortName;
-		icon = editing ? placeIcon(editing) : 'map-pin';
+		icon = editing ? placeIcon(editing) : icons[0];
 		naming = true;
 		await tick();
 		input?.focus();
@@ -101,9 +100,9 @@
 
 	async function saveName() {
 		if (!name.trim()) return;
-		if (editing) await editFavourite(editing.id, name, isStation ? undefined : icon);
+		if (editing) await editFavourite(editing.id, name, icon);
 		else {
-			await saveFavourite(destination, 'other', name, isStation ? undefined : icon);
+			await saveFavourite(destination, 'other', name, icon);
 			confirmSaved({ kind: 'other', name: name.trim() });
 		}
 		input?.blur();
@@ -133,29 +132,23 @@
 		<div class="mx-auto mt-2 mb-3.5 w-16 h-[6px] rounded-full bg-background-tertiary"></div>
 
 		{#if naming}
+			{@const Preview = PLACE_ICON_COMPONENTS[icon]}
 			<div class="flex items-center gap-3">
-				{#if isStation}
-					<StationCard {stationSerial} />
-				{:else}
-					{@const Preview = PLACE_ICON_COMPONENTS[icon]}
-					<span class="{disc} w-12 h-12"><Preview size={22} stroke={2} /></span>
-				{/if}
+				<span class="{disc} w-12 h-12"><Preview size={22} stroke={2} /></span>
 				<input bind:this={input} bind:value={name} type="text" enterkeyhint="done" onkeydown={e => e.key === 'Enter' && saveName()}
 					aria-label={$t('multi_fav_rename')}
 					class="grow min-w-0 h-12 rounded-xl border-none bg-background-secondary px-3.5 text-[15px] font-semibold text-info ring-[1.5px] ring-inset ring-primary focus:ring-[1.5px] focus:ring-inset focus:ring-primary" />
 			</div>
-			{#if !isStation}
-				<div class="grid grid-cols-[repeat(7,44px)] justify-between gap-y-1.5 mt-4 mb-1">
-					{#each PLACE_ICONS as name (name)}
-						{@const Icon = PLACE_ICON_COMPONENTS[name]}
-						<!-- pointerdown keeps the keyboard up while choosing -->
-						<button class="flex items-center justify-center w-11 h-11 rounded-full transition-colors {icon === name ? 'bg-primary text-background' : 'text-info active:bg-background-secondary'}"
-							onpointerdown={e => e.preventDefault()} onmousedown={e => e.preventDefault()} onclick={() => icon = name} aria-label={name} aria-pressed={icon === name}>
-							<Icon size={22} stroke={2} />
-						</button>
-					{/each}
-				</div>
-			{/if}
+			<div class="grid grid-cols-[repeat(7,44px)] justify-between gap-y-1.5 mt-4 mb-1">
+				{#each icons as name (name)}
+					{@const Icon = PLACE_ICON_COMPONENTS[name]}
+					<!-- pointerdown keeps the keyboard up while choosing -->
+					<button class="flex items-center justify-center w-11 h-11 rounded-full transition-colors {icon === name ? 'bg-primary text-background' : 'text-info active:bg-background-secondary'}"
+						onpointerdown={e => e.preventDefault()} onmousedown={e => e.preventDefault()} onclick={() => icon = name} aria-label={name} aria-pressed={icon === name}>
+						<Icon size={22} stroke={2} />
+					</button>
+				{/each}
+			</div>
 			<div class="flex justify-end gap-2 mt-1.5 -mr-3 text-sm font-bold">
 				<button class="min-w-11 min-h-11 px-3 text-label" onclick={dismiss}>{$t('cancel_button')}</button>
 				<button class="min-w-11 min-h-11 px-3 text-primary disabled:opacity-40" disabled={!name.trim()} onmousedown={e => e.preventDefault()} onclick={saveName}>{$t('multi_save')}</button>
@@ -163,17 +156,7 @@
 		{:else}
 			<!-- what's being saved or edited, as it shows in the row -->
 			<div class="flex items-center gap-3.5 mb-3.5">
-				{#if isStation}
-					<StationCard {stationSerial} />
-				{:else}
-					<span class="{disc} w-12 h-12">
-						{#if editing}
-							<FavouriteIcon favourite={editing} />
-						{:else}
-							<IconMapPin size={22} stroke={2} />
-						{/if}
-					</span>
-				{/if}
+				<span class="{disc} w-12 h-12"><FavouriteIcon favourite={editing ?? undefined} icon={editing ? undefined : icons[0]} /></span>
 				<div class="min-w-0">
 					<div class="text-base font-bold text-info truncate">{editing ? $favouriteLabel(editing) : shortName}</div>
 					{#if editing && $favouriteLabel(editing) !== destination.name}
@@ -188,7 +171,7 @@
 				{#if editing.kind === 'other'}
 					<button class="flex items-center gap-3.5 w-full h-12 px-1 text-left text-[15px] font-bold text-info" onclick={askName}>
 						<span class="flex items-center justify-center w-8 shrink-0 text-label"><IconPencil size={20} stroke={2} /></span>
-						{$t(isStation ? 'multi_fav_rename' : 'multi_fav_name_icon')}
+						{$t('multi_fav_name_icon')}
 					</button>
 				{/if}
 				<button class="flex items-center gap-3.5 w-full h-12 px-1 text-left text-[15px] font-bold text-info" onclick={changePlace}>
@@ -217,7 +200,7 @@
 						{/if}
 					{/each}
 					{#if !confirming}
-						{@render choice(IconMapPin, null, $t('multi_fav_other'), $t(isStation ? 'multi_fav_other_sub_station' : 'multi_fav_other_sub'), false, askName)}
+						{@render choice(PLACE_ICON_COMPONENTS[icons[0]], null, $t('multi_fav_other'), $t('multi_fav_other_sub'), false, askName)}
 					{/if}
 				{/if}
 				{#if confirming}

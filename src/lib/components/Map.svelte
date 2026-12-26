@@ -402,7 +402,7 @@
 			// While riding, quick taps are too easy to land by accident —
 			// re-routing takes the deliberate hold handled by the pointer tracking
 			if (get(currentTrip) !== null) return;
-			if (holdForDestination()) return; // Gira+ Multi: a destination takes a hold outside trips too
+			if (holdForDestination(e)) return; // Gira+ Multi: a destination takes a hold outside trips too
 			schedulePinDrop(e.lngLat);
 		});
 		map.on('dblclick', cancelPendingPinDrop);

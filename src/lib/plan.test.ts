@@ -16,7 +16,7 @@ vi.mock('$lib/osrm', () => ({
 import { currentPos } from '$lib/location';
 import { cancelPick, pick, takeMapSpot, takePick } from '$lib/favourites';
 import { chooseStart, chooseStartOnMap, endPlan, PLAN_LINE_PX, planFrom, planLine, planLineHeight, startFromHere } from '$lib/plan';
-import { withPlanOrigin } from '$lib/plan-origin';
+import { alreadyThere, withPlanOrigin } from '$lib/plan-origin';
 import { currentRoute, routeDestination } from '$lib/routing';
 import { currentTrip, type ActiveTrip } from '$lib/trip';
 import { appSettings } from '$lib/settings';
@@ -158,6 +158,38 @@ describe('Plan mode', () => {
 		expect(get(planFrom)?.name).toBe('Rua Augusta');
 		expect(mocks.walks).toHaveLength(walks);
 		expect(get(currentRoute)?.origin).toEqual({ lat: 38.73, lng: -9.12 });
+	});
+
+	it('keeps a destination the phone is already at, so another start can be chosen, until the rider has left it', async () => {
+		const here = { type: 'location' as const, lat: 38.7001, lng: -9.14, name: 'Casa' };
+		routeDestination.set(here);
+		await settle();
+		currentPos.set({ ...phone });
+		expect(get(routeDestination)).toEqual(here);
+		planFrom.set({ ...home, name: 'Trabalho' });
+		await settle();
+		expect(get(currentRoute)?.origin).toEqual({ lat: 38.75, lng: -9.15 });
+		startFromHere();
+		await settle();
+		currentPos.set({ ...phone });
+		expect(get(routeDestination)).toEqual(here);
+		// left, then back: Gira+ clears it as reached
+		currentPos.set({ ...phone, coords: { ...phone.coords, latitude: 38.71 } });
+		currentPos.set({ ...phone });
+		expect(get(routeDestination)).toBeNull();
+	});
+
+	it('still clears a destination on arriving, and follows the phone during a trip', async () => {
+		routeDestination.set(destination);
+		await settle();
+		currentPos.set({ ...phone, coords: { ...phone.coords, latitude: 38.77, longitude: -9.10 } });
+		expect(get(routeDestination)).toBeNull();
+		currentPos.set(phone);
+		routeDestination.set({ ...destination, lat: 38.7001, lng: -9.14 });
+		expect(get(alreadyThere)).toBe(true);
+		currentTrip.set({ code: 'T1' } as ActiveTrip);
+		expect(get(alreadyThere)).toBe(false);
+		currentTrip.set(null);
 	});
 
 	it('ends when a trip starts', async () => {

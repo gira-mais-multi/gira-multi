@@ -8,6 +8,7 @@ import { favouriteNotice, favouriteSheetOpen, pick, pickBusy, pickNudge, takeMap
 import { HOLD_MS, MOVE_TOLERANCE_PX, swallowReleaseClick } from './hold';
 import { reverseGeocode } from './geocoding';
 import { selectedStation, stations } from './map.svelte';
+import { heldMap, tappedMap } from './map-hint';
 import { planning } from './plan-origin';
 import { routeDestination } from './routing';
 import { currentTrip } from './trip';
@@ -16,7 +17,8 @@ import type maplibregl from 'maplibre-gl';
 import { get } from 'svelte/store';
 
 /** A tap on an empty spot drops no destination pin, outside trips as well as during them: that takes a hold. */
-export function holdForDestination(): boolean {
+export function holdForDestination(tap?: maplibregl.MapMouseEvent): boolean {
+	if (tap) afterSingleTap(tap, tappedMap);
 	return true;
 }
 
@@ -109,6 +111,7 @@ export function pickHold(map: maplibregl.Map, event: PointerEvent, stationLayers
 function dropDestination(map: maplibregl.Map, event: PointerEvent, stationLayers: string[], dropPin: (at: { lat: number, lng: number }) => void) {
 	const rect = map.getCanvasContainer().getBoundingClientRect();
 	const point: [number, number] = [event.clientX - rect.left, event.clientY - rect.top];
+	heldMap();
 	const held = map.queryRenderedFeatures(point, { layers: stationLayers })[0];
 	if (held) return goToStation((held.properties as { serialNumber?: string }).serialNumber);
 	if (get(selectedStation) != null && get(currentTrip) === null) return true; // no menu shows during a trip
@@ -218,6 +221,16 @@ export function pickStation(serial: string): boolean {
 export const DOUBLE_TAP_MS = 400;
 let pendingTap: ReturnType<typeof setTimeout> | undefined;
 
+/** Acts on a tap on the map unless it was the first half of a zoom. */
+function afterSingleTap({ target: map }: maplibregl.MapMouseEvent, act: () => void) {
+	const second = pendingTap !== undefined, zoom = map.getZoom();
+	clearTimeout(pendingTap);
+	pendingTap = second ? undefined : setTimeout(() => {
+		pendingTap = undefined;
+		if (map.getZoom() === zoom) act();
+	}, DOUBLE_TAP_MS);
+}
+
 /**
  * A tap on an empty spot while choosing: no pin, no route; the reminder nudges instead. "Choose on the map" for a
  * route's start is asked for, so there the tap picks the spot.
@@ -229,16 +242,11 @@ export function pickTap(tap?: maplibregl.MapMouseEvent): boolean {
 		pickNudge.update(n => n + 1);
 		return true;
 	}
-	const second = pendingTap !== undefined;
-	clearTimeout(pendingTap);
-	pendingTap = undefined;
-	if (second) return true;
-	const { target: map, lngLat: { lng, lat } } = tap, zoom = map.getZoom();
-	pendingTap = setTimeout(() => {
-		pendingTap = undefined;
-		if (get(pick) !== choosing || map.getZoom() !== zoom) return;
+	const { target: map, lngLat: { lng, lat } } = tap;
+	afterSingleTap(tap, () => {
+		if (get(pick) !== choosing) return;
 		takeMapSpot(lat, lng);
 		showPin(map, lng, lat, PIN_HANDOVER_MS);
-	}, DOUBLE_TAP_MS);
+	});
 	return true;
 }

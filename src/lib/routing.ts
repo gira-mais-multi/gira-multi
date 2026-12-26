@@ -8,7 +8,7 @@ import { distanceBetweenCoords } from '$lib/utils';
 import { errorMessages } from '$lib/ui.svelte';
 import { t } from '$lib/translations';
 import { osrmRoute, osrmTable, type Coord, type OsrmRoute } from '$lib/osrm';
-import { planning, planStartChanged, withPlanOrigin } from '$lib/plan-origin'; // Gira+ Multi: Plan mode
+import { keepsRoute, planStartChanged, withPlanOrigin } from '$lib/plan-origin'; // Gira+ Multi: Plan mode
 
 export type { Coord } from '$lib/osrm';
 export type LocationDestination = Coord & {
@@ -371,7 +371,7 @@ token.subscribe(session => {
 });
 
 currentPos.subscribe(pos => {
-	if (!pos || planning()) return; // Gira+ Multi: a plan from elsewhere ignores the phone's movement
+	if (!pos || keepsRoute()) return; // Gira+ Multi: a plan from elsewhere ignores the phone's movement
 	const destination = get(routeDestination);
 	if (!destination) return;
 

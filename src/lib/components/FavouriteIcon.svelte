@@ -1,8 +1,9 @@
 <script lang="ts" module>
 	// Gira+ Multi: the icons of the favourites. Home and Work are filled (their outline versions mark the empty slots);
-	// named places use the outline icon the rider picked.
+	// named places and stations use the outline icon the rider picked.
 	import IconBallFootball from '@tabler/icons-svelte/icons/ball-football';
 	import IconBarbell from '@tabler/icons-svelte/icons/barbell';
+	import IconBike from '@tabler/icons-svelte/icons/bike';
 	import IconBriefcase2 from '@tabler/icons-svelte/icons/briefcase-2';
 	import IconBriefcase2Filled from '@tabler/icons-svelte/icons/briefcase-2-filled';
 	import IconCoffee from '@tabler/icons-svelte/icons/coffee';
@@ -23,6 +24,7 @@
 
 	export const PLACE_ICON_COMPONENTS: Record<PlaceIcon, typeof IconMapPin> = {
 		'map-pin': IconMapPin,
+		'bike': IconBike,
 		'heart': IconHeart,
 		'users': IconUsers,
 		'school': IconSchool,

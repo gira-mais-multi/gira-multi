@@ -11,6 +11,15 @@ export function planning() {
 	return get(planFrom) !== null;
 }
 
+/** Whether the phone was already at the destination when it was chosen, and still is (plan.ts keeps this up to date). */
+export const alreadyThere = writable(false);
+
+/**
+ * Whether the phone moving leaves the route alone: in Plan mode, and with a destination chosen where the phone already
+ * is. Gira+ would clear that one as reached within seconds, before the rider can say where to start from.
+ */
+export const keepsRoute = () => planning() || get(alreadyThere);
+
 type Start = SearchHistoryEntry | null;
 /** Whether two starts are the same spot, whatever they're called. */
 export const sameStart = (a: Start, b: Start) => a?.lat === b?.lat && a?.lng === b?.lng;

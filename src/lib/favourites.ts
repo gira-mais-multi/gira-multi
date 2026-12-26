@@ -28,7 +28,14 @@ export const PLACE_ICONS = [
 	'train',
 	'ferry',
 ] as const;
-export type PlaceIcon = typeof PLACE_ICONS[number];
+/** A station's first choice, in the map pin's place. */
+const STATION_ICON = 'bike';
+export type PlaceIcon = typeof PLACE_ICONS[number] | typeof STATION_ICON;
+
+/** The icons to choose from for a place or a station; the first is the one it has until another is chosen. */
+export function iconChoices(destination: SearchHistoryEntry): PlaceIcon[] {
+	return [destination.type === 'station' ? STATION_ICON : PLACE_ICONS[0], ...PLACE_ICONS.slice(1)];
+}
 
 export type FavouriteKind = 'home' | 'work' | 'other';
 export type SlotKind = 'home' | 'work';
@@ -38,16 +45,17 @@ export type Favourite = {
 	/** The rider's own name for an `other` favourite; Home and Work use their translated label. */
 	label: string,
 	destination: SearchHistoryEntry,
-	/** A named place's icon, one of PLACE_ICONS. Stations have none. Stored as chosen, never rewritten. */
+	/** Its icon, one of `iconChoices`. Stored as chosen, never rewritten. */
 	icon?: string,
 };
 
 export const favourites = writable<Favourite[]>([]);
 export const hiddenSlots = writable<SlotKind[]>([]);
 
-/** The icon a favourite is drawn with: its own when it's a known one, else the map pin. */
+/** The icon a favourite is drawn with: its own when it's a known one, else the map pin, or a bike for a station. */
 export function placeIcon(favourite: Favourite): PlaceIcon {
-	return (PLACE_ICONS as readonly string[]).includes(favourite.icon ?? '') ? favourite.icon as PlaceIcon : 'map-pin';
+	const choices = iconChoices(favourite.destination);
+	return choices.find(icon => icon === favourite.icon) ?? choices[0];
 }
 
 const rank = (f: Favourite) => f.kind === 'home' ? 0 : f.kind === 'work' ? 1 : f.destination.type === 'station' ? 2 : 3;
@@ -139,11 +147,11 @@ export function favouriteOfKind(kind: SlotKind) {
 /**
  * Saves a place or station. Home and Work are single entries, so saving one replaces the old one, and the place stops
  * being any other favourite (a move, never a second copy). Saving a place that is already a named favourite renames
- * it instead of adding a second copy. Stations get no icon.
+ * it instead of adding a second copy.
  */
 export async function saveFavourite(destination: SearchHistoryEntry, kind: FavouriteKind, label = '', icon?: PlaceIcon) {
 	const name = label.trim() || destination.name;
-	const withIcon = destination.type === 'station' || !icon ? {} : { icon };
+	const withIcon = icon ? { icon } : {};
 	await change(list => {
 		if (kind !== 'other') {
 			const old = list.find(f => f.kind === kind);
@@ -158,12 +166,12 @@ export async function saveFavourite(destination: SearchHistoryEntry, kind: Favou
 	if (kind !== 'other') await setHidden(hidden => hidden.filter(k => k !== kind));
 }
 
-/** Changes a named favourite's name and, for a place, its icon. */
+/** Changes a named favourite's name and icon. */
 export function editFavourite(id: string, label: string, icon?: PlaceIcon) {
 	const name = label.trim();
 	if (!name) return Promise.resolve();
 	return change(list => list.map(f => f.id === id ?
-		{ ...f, label: name, ...icon && f.destination.type !== 'station' ? { icon } : {} } :
+		{ ...f, label: name, ...icon ? { icon } : {} } :
 		f));
 }
 

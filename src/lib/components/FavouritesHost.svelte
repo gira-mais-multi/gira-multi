@@ -13,6 +13,7 @@
 	// (or a pick needs confirming), shows the "saved" notice, and ends choosing a place after a long time in the background.
 	import { token } from '$lib/account';
 	import FavouriteSheet from '$lib/components/FavouriteSheet.svelte';
+	import HoldHint from '$lib/components/HoldHint.svelte';
 	import PickReminder from '$lib/components/PickReminder.svelte';
 	import DockNotesHost from '$lib/components/DockNotesHost.svelte';
 	import TripResume from '$lib/components/TripResume.svelte';
@@ -142,6 +143,7 @@
 {/if}
 
 <PickReminder top={below} {left} />
+<HoldHint top={below} />
 <TripResume top={below} {left} />
 <!-- The station menu's dock notes, kept here so Gira+'s page needs no other hook -->
 <DockNotesHost />
