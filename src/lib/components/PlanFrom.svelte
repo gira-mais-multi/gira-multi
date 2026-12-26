@@ -36,7 +36,8 @@
 					<IconX size={20} stroke={2} />
 				</button>
 			{:else}
-				<button class="flex items-center gap-2 w-full h-full px-4 text-left" onclick={change} aria-label={$t('multi_plan_from', { name: $planFrom?.name ?? $t('multi_plan_here') })}>
+				<!-- mousedown keeps an open search focused, or its closing would end the choice just started -->
+				<button class="flex items-center gap-2 w-full h-full px-4 text-left" onmousedown={e => e.preventDefault()} onclick={change} aria-label={$t('multi_plan_from', { name: $planFrom?.name ?? $t('multi_plan_here') })}>
 					{#if $planFrom}
 						<IconCircleDot class="text-primary shrink-0" size={20} stroke={2.2} />
 					{:else}

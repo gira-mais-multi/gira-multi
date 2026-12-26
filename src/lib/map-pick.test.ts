@@ -49,8 +49,8 @@ describe('choosing a favourite\'s place on the map', () => {
 		vi.useFakeTimers({ now: Date.now() + 60_000 });
 		try {
 			appSettings.set({ locale: 'pt' } as never);
-			let dblclick = () => {};
-			const map = { once: (_event: string, listener: () => void) => dblclick = listener, off: () => {}, getSource: () => undefined, addSource: () => {}, addLayer: () => {} };
+			let zoom = 14;
+			const map = { getZoom: () => zoom, getSource: () => undefined, addSource: () => {}, addLayer: () => {} };
 			const tap = { target: map, lngLat: { lng: -9.12, lat: 38.73 } } as unknown as maplibregl.MapMouseEvent;
 			planFrom.set(null);
 			pick.set({ kind: 'from' }); // the search is open: a tap only closes it
@@ -60,7 +60,11 @@ describe('choosing a favourite\'s place on the map', () => {
 
 			pick.set({ kind: 'from', onMap: true });
 			pickTap(tap);
-			dblclick();
+			pickTap(tap);
+			vi.advanceTimersByTime(DOUBLE_TAP_MS);
+			expect(get(planFrom)).toBeNull();
+			pickTap(tap); // on a phone the second tap sends no click: the map just zooms
+			zoom = 15;
 			vi.advanceTimersByTime(DOUBLE_TAP_MS);
 			expect(get(planFrom)).toBeNull();
 			pickTap(tap);

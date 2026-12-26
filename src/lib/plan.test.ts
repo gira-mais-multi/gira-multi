@@ -122,7 +122,10 @@ describe('Plan mode', () => {
 		expect(get(planLineHeight)).toBe(0);
 		chooseStartOnMap();
 		expect(get(planLine)).toBe(true);
+		pick.set({ kind: 'home' }); // the bar is then about the favourite's place
+		expect(get(planLine)).toBe(false);
 		cancelPick();
+		expect(get(planLine)).toBe(true);
 		currentTrip.set({ code: 'T1' } as ActiveTrip);
 		expect(get(planLine)).toBe(false);
 	});

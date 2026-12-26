@@ -36,7 +36,7 @@
 		const station = destination.type === 'station' && stations.value.find(s => s.serialNumber === destination.stationSerial && s.assetStatus === 'active');
 		selectedStation.set(station && $currentTrip === null ? station.serialNumber : null); // no station menu during a trip
 		if (station) routeDestination.set({ type: 'station', lat: station.latitude, lng: station.longitude, name: station.name, stationSerial: station.serialNumber });
-		else routeDestination.set({ type: 'location', lat: destination.lat, lng: destination.lng, name: destination.name });
+		else routeDestination.set({ type: 'location', lat: destination.lat, lng: destination.lng, name: $favouriteLabel(favourite) });
 		dismissSearchBar();
 	}
 

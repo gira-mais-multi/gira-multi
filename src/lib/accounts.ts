@@ -8,7 +8,7 @@ import { stopBackendSync } from '$lib/gira-api/backend-sync';
 import type { AccountSnapshot } from '$lib/gira-api/models';
 import { setGhostTripHandler, setTripDockedListener } from '$lib/ghost-trip';
 import { currentTrip, DEBUG_TRIP_CODE, refreshTripStatus, tripRating, tripStatusInFlight } from '$lib/trip';
-import { setActiveTripRefusalHandler, unlockInFlight, unlocksAccepted } from '$lib/unlock-fallback';
+import { setActiveTripRefusalHandler, unlockInFlight } from '$lib/unlock-fallback';
 import { startupLogin, type StartupLogin } from '$lib/startup-login';
 import { InvalidCredentialsError, loginWithEmel, refreshVaimooSession } from '$lib/vaimoo-api/client';
 import type { VaimooSession } from '$lib/vaimoo-api/types';
@@ -261,9 +261,10 @@ const inFlight = () => [tokenRefreshInFlight(), tripStatusInFlight(), unlockInFl
 
 /**
  * Wait for a token refresh, trip check or unlock of the current account that is already under way: finishing after the
- * switch, it would put the previous account's session or trip back, or leave the unlocked bike's trip untracked. Gives up after SETTLE_TIMEOUT_MS; what still
- * answers after that is dropped (account.ts, trip.ts and trackActive check whose it is). Has to be the last wait
- * before a switch, since Gira+ starts these on its own timers.
+ * switch, it would put the previous account's session or trip back, or leave the unlocked bike's trip unfollowed.
+ * Gives up after SETTLE_TIMEOUT_MS; a refresh or trip check that still answers after that is dropped (account.ts,
+ * trip.ts and trackActive check whose it is). Has to be the last wait before a switch, since Gira+ starts these on its
+ * own timers.
  */
 async function settleActiveSession() {
 	const deadline = Date.now() + SETTLE_TIMEOUT_MS;
@@ -335,13 +336,21 @@ function swapIn(account: SavedAccount, session: VaimooSession, snapshot: Account
 }
 
 /**
- * Switch to a saved account. Nothing changes unless the new account's session is ready and the switch is still
- * `wanted` by then.
+ * A trip that shows up while a switch loads (a bike just unlocked, or one the trip check found) belongs to the account
+ * being left, and the rider wasn't warned about leaving it. Tells whether that hasn't happened since this was called.
  */
-export async function switchAccount(email: string, wanted = () => true): Promise<SwitchResult> {
+function noNewTrip() {
+	const riding = tripInProgress();
+	return () => riding || !tripInProgress();
+}
+
+/**
+ * Switch to a saved account. Nothing changes unless the new account's session is ready and the switch is still
+ * `wanted` by then: by default, unless a trip showed up meanwhile.
+ */
+export async function switchAccount(email: string, wanted = noNewTrip()): Promise<SwitchResult> {
 	const target = get(savedAccounts).find(account => sameEmail(account.email, email));
 	if (!target || get(switchingTo)) return 'failed';
-	const unlocks = unlocksAccepted();
 	switchingTo.set(target.email);
 	try {
 		let session: VaimooSession;
@@ -359,9 +368,8 @@ export async function switchAccount(email: string, wanted = () => true): Promise
 		// loads them afterwards
 		const snapshot = recent ? null : await preloadSnapshot(session);
 		await settleActiveSession();
-		// A bike unlocked meanwhile is this account's trip, so it stays
-		if (!wanted() || unlocksAccepted() !== unlocks) return 'cancelled';
-		if (unlockInFlight()) return 'failed';
+		if (!wanted()) return 'cancelled';
+		if (unlockInFlight()) return 'failed'; // its trip would start unfollowed
 		activate(target, session, snapshot ?? recent, snapshot !== null);
 		return 'ok';
 	} finally {
@@ -371,9 +379,11 @@ export async function switchAccount(email: string, wanted = () => true): Promise
 
 /**
  * Log in to an account and make it the active one: 0 on success, 100 for wrong credentials, like login(). Throws on
- * network trouble. Nothing is added when it's no longer `wanted` once the login is through.
+ * network trouble. Nothing is added when it's no longer `wanted` once the login is through. If a bike was unlocked
+ * meanwhile, the account is saved but the one with the trip stays active.
  */
 export async function addAccount(email: string, password: string, wanted = () => true): Promise<number> {
+	const stay = noNewTrip();
 	let session: VaimooSession;
 	try {
 		session = await loginWithEmel(email, password);
@@ -386,7 +396,7 @@ export async function addAccount(email: string, password: string, wanted = () =>
 	if (!wanted()) return 0;
 	upsert({ email, password, userId: session.userId, refreshToken: session.refreshToken });
 	const account = get(savedAccounts).find(saved => sameEmail(saved.email, email));
-	if (account) activate(account, session);
+	if (account && stay() && !unlockInFlight()) activate(account, session);
 	return 0;
 }
 
@@ -404,7 +414,11 @@ export async function removeAccount(email: string): Promise<SwitchResult> {
 			if (result !== 'invalid-credentials') break;
 		}
 		if (result === 'invalid-credentials') {
-			await settleActiveSession(); // a token refresh answering after the logout would log it back in
+			// A token refresh answering after the logout would log it back in, and an unlock would start a trip nobody follows
+			const stay = noNewTrip();
+			await settleActiveSession();
+			if (!stay()) return 'cancelled';
+			if (tokenRefreshInFlight() || unlockInFlight()) return 'failed';
 			await logOut();
 		} else if (result !== 'ok') return result;
 	}

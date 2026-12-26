@@ -282,7 +282,7 @@ export async function tryStartTrip(id: string, communicationId: string, station:
 				return true;
 			}
 		}
-		currentTrip.set(null);
+		if (!get(currentTrip)?.confirmed) currentTrip.set(null); // Gira+ Multi: a running trip stays followed
 		// Gira+ Multi: when this account is stuck in a (ghost) trip, offer to unlock with another saved account
 		if (isActiveTripRefusal(error) && offerOtherAccounts(() => tryStartTrip(id, communicationId, station, subject))) {
 			void reportApiError('gira_api_error', error, context);

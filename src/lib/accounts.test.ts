@@ -448,8 +448,10 @@ describe('a switch while the previous account is busy', () => {
 		const switching = accounts.switchAccount(BOB.email);
 		await Promise.resolve();
 		finish();
-		expect(await switching).toBe('ok');
-
+		// it found a trip nobody was warned about, so the switch stops there; asked again, it goes on
+		expect(await switching).toBe('cancelled');
+		expect(get(trip.currentTrip)).not.toBeNull();
+		expect(await accounts.switchAccount(BOB.email)).toBe('ok');
 		expect(get(trip.currentTrip)).toBeNull();
 	});
 
@@ -466,8 +468,9 @@ describe('a switch while the previous account is busy', () => {
 		await new Promise(resolve => setTimeout(resolve, 10));
 		expect(accounts.activeEmail()).toBe(ALICE.email);
 		finish();
-		expect(await switching).toBe('ok');
-		expect(get(trip.currentTrip)).toBeNull();
+		expect(await switching).toBe('cancelled'); // it waited, and the check found a trip
+		expect(accounts.activeEmail()).toBe(ALICE.email);
+		expect(get(trip.currentTrip)).not.toBeNull();
 	});
 
 	it('keeps the new account\'s session when the previous one\'s refresh lands after the switch', async () => {
@@ -541,6 +544,60 @@ describe('a switch while the previous account is busy', () => {
 			expect(await again).toBe('ok');
 		} finally {
 			vi.useRealTimers();
+		}
+	});
+
+	it('waits for every unlock on its way, not only the last one', async () => {
+		const { trip, accounts } = await setup([ALICE, BOB], ALICE);
+		mocks.refreshVaimooSession.mockResolvedValue(session(2, BOB.email));
+		let answer = () => {};
+		void fallback.unlocking(new Promise<void>(resolve => answer = resolve)).then(() => trip.currentTrip.set({ code: '', confirmed: false } as never));
+		fallback.unlocking(Promise.reject(new Error('refused'))).catch(() => {});
+		const switching = accounts.switchAccount(BOB.email);
+		await new Promise(resolve => setTimeout(resolve, 20));
+		answer();
+		expect(await switching).toBe('cancelled');
+	});
+
+	it('keeps a bike unlocked meanwhile when adding an account or removing the last one', async () => {
+		const { account, trip, accounts } = await setup([ALICE], ALICE);
+		mocks.loginWithEmel.mockResolvedValue(session(2, BOB.email));
+		const unlock = () => {
+			let answer = () => {};
+			void fallback.unlocking(new Promise<void>(resolve => answer = resolve)).then(() => trip.currentTrip.set({ code: '', confirmed: false } as never));
+			return () => answer();
+		};
+		let answer = unlock();
+		const removing = accounts.removeAccount(ALICE.email);
+		await new Promise(resolve => setTimeout(resolve, 20));
+		answer();
+		expect(await removing).toBe('cancelled');
+		expect(mocks.logOut).not.toHaveBeenCalled();
+
+		trip.currentTrip.set(null);
+		answer = unlock();
+		const adding = accounts.addAccount(BOB.email, BOB.password);
+		await new Promise(resolve => setTimeout(resolve, 20));
+		answer();
+		expect(await adding).toBe(0);
+		expect(get(accounts.savedAccounts).map(a => a.email)).toEqual([ALICE.email, BOB.email]);
+		expect(get(account.token)).toMatchObject({ userId: 1 });
+		trip.currentTrip.set(null);
+	});
+
+	it('does not log out while a token refresh still has no answer, which could log it back in', async () => {
+		const { accounts } = await setup([ALICE], ALICE);
+		vi.useFakeTimers();
+		try {
+			mocks.refreshInFlight = new Promise(() => {});
+			const removing = accounts.removeAccount(ALICE.email);
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(await removing).toBe('failed');
+			expect(mocks.logOut).not.toHaveBeenCalled();
+			expect(get(accounts.savedAccounts)).toHaveLength(1);
+		} finally {
+			vi.useRealTimers();
+			mocks.refreshInFlight = null;
 		}
 	});
 

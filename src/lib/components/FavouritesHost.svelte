@@ -83,7 +83,11 @@
 		// With a route showing, the search opens empty too, so the favourites and recents are there to change the
 		// destination. Closed without choosing, the destination's name is back and a start left unchosen stays as it was
 		const stopSearchWatch = searchOpen.subscribe(open => {
-			if (open) return $routeDestination ? focusSearchBar('', false) : undefined;
+			if (open) {
+				if ($pick?.kind === 'from' && $pick.onMap) cancelPick(); // tapping the destination changes that instead
+				if ($routeDestination) focusSearchBar('', false);
+				return;
+			}
 			if ($pick?.kind === 'from' && !$pick.onMap) cancelPick();
 			if ($routeDestination) showDestination();
 		});

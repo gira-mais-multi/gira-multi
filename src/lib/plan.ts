@@ -17,8 +17,11 @@ export { planFrom, planning } from './plan-origin';
 /** The height the start line adds above Gira+'s search pill. */
 export const PLAN_LINE_PX = 44;
 
-/** Whether the start line shows: with a destination outside a trip, unless the search itself is taking the start. */
-export const planLine = derived([routeDestination, currentTrip, pick], ([destination, trip, choosing]) => destination !== null && trip === null && (choosing?.kind !== 'from' || choosing.onMap === true));
+/** Whether the start line shows: with a destination outside a trip, unless the search is taking the start or a favourite's place. */
+export const planLine = derived([routeDestination, currentTrip, pick], ([destination, trip, choosing]) => {
+	const free = choosing === null || (choosing.kind === 'from' && choosing.onMap === true);
+	return destination !== null && trip === null && free;
+});
 /** What it adds to the search bar's height, for the map and the lines below the bar (+page.svelte). */
 export const planLineHeight = derived(planLine, shown => shown ? PLAN_LINE_PX : 0);
 

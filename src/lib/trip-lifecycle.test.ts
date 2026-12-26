@@ -162,6 +162,16 @@ describe('VAIMOO trip lifecycle', () => {
 		expect(JSON.parse(mocks.reportErrorEvent.mock.calls[0][1])).toMatchObject({ bike: 'E0980', status: 400, code: 4, body });
 	});
 
+	it('keeps following a running trip when another unlock is refused', async () => {
+		mocks.getActiveTrip.mockResolvedValue({ id: 123, bikeId: 'E0980', bikeState: 'UNLOCKED', startedAt: new Date });
+		await refreshTripStatus();
+		expect(get(currentTrip)?.confirmed).toBe(true);
+		mocks.quickStartBike.mockRejectedValue(new VaimooApiError('VAIMOO request failed with HTTP 400', 400, {}));
+		expect(await tryStartTrip('E0981', 'bike-comm-id', { serialNumber: '101', latitude: 38.7, longitude: -9.1 } as StationInfo)).toBe(false);
+		expect(get(currentTrip)?.confirmed).toBe(true);
+		currentTrip.set(null);
+	});
+
 	it('reports an unlock of a hidden bike, and completes it once the bike is released', async () => {
 		const station = { serialNumber: '101', latitude: 38.7, longitude: -9.1 } as StationInfo;
 		const subject = { source: 'hidden' as const, hiddenReasons: ['Service status is not OK', 'Has low battery'], record: null };

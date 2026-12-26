@@ -13,25 +13,17 @@ export function setActiveTripRefusalHandler(next: Handler | null) {
 	handler = next;
 }
 
-let unlock: Promise<unknown> | null = null;
-let accepted = 0;
+const unlocks = new Set<Promise<unknown>>;
 
 /** Remembers an unlock on its way, so an account switch waits for it: the trip belongs to the account that unlocked. */
 export function unlocking<T>(request: Promise<T>): Promise<T> {
-	unlock = request;
-	const done = () => {
-		if (unlock === request) unlock = null;
-	};
-	request.then(() => {
-		accepted++;
-		done();
-	}, done);
+	unlocks.add(request);
+	const done = () => unlocks.delete(request);
+	request.then(done, done);
 	return request;
 }
 
-export const unlockInFlight = () => unlock;
-/** How many unlocks VAIMOO has accepted since the app started, to tell whether one was meanwhile. */
-export const unlocksAccepted = () => accepted;
+export const unlockInFlight = () => unlocks.size ? Promise.allSettled(unlocks) : null;
 
 /** Whether VAIMOO refused the unlock because the account already has an active trip. */
 export function isActiveTripRefusal(error: unknown) {

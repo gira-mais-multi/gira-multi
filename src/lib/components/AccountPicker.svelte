@@ -41,7 +41,7 @@
 		if (result === 'cancelled') return;
 		if (result === 'ok') {
 			dismiss();
-			// Refused too: Gira+ clears the trip it was showing, which may be one this account really has
+			// Refused too: this account may have a trip of its own running
 			if (await request.retry?.() === false) void refreshTripStatus('account-picker-retry');
 		} else {
 			error = result === 'invalid-credentials' ? $t('multi_switch_invalid_credentials', { email }) : $t('multi_switch_failed');

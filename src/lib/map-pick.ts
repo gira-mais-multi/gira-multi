@@ -214,8 +214,9 @@ export function pickStation(serial: string): boolean {
 	return true;
 }
 
-/** How long a tap waits for a second one, which zooms the map instead (Gira+'s own pin drop waits as long). */
-export const DOUBLE_TAP_MS = 300;
+/** How long a tap waits for a second one, or a drag after it, which zoom the map instead. */
+export const DOUBLE_TAP_MS = 400;
+let pendingTap: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * A tap on an empty spot while choosing: no pin, no route; the reminder nudges instead. "Choose on the map" for a
@@ -228,14 +229,16 @@ export function pickTap(tap?: maplibregl.MapMouseEvent): boolean {
 		pickNudge.update(n => n + 1);
 		return true;
 	}
-	const { target: map, lngLat: { lng, lat } } = tap;
-	const cancel = () => clearTimeout(timer);
-	const timer = setTimeout(() => {
-		map.off('dblclick', cancel);
-		if (get(pick) !== choosing) return;
+	const second = pendingTap !== undefined;
+	clearTimeout(pendingTap);
+	pendingTap = undefined;
+	if (second) return true;
+	const { target: map, lngLat: { lng, lat } } = tap, zoom = map.getZoom();
+	pendingTap = setTimeout(() => {
+		pendingTap = undefined;
+		if (get(pick) !== choosing || map.getZoom() !== zoom) return;
 		takeMapSpot(lat, lng);
 		showPin(map, lng, lat, PIN_HANDOVER_MS);
 	}, DOUBLE_TAP_MS);
-	map.once('dblclick', cancel);
 	return true;
 }
