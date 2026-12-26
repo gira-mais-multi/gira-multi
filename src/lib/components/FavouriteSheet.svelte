@@ -114,7 +114,7 @@
 		if (!editing) return;
 		pick.set({ kind: 'move', favourite: editing });
 		dismiss();
-		focusSearchBar();
+		focusSearchBar(''); // empty, or the route's destination would hide the favourites and the recents
 	}
 
 	async function remove() {

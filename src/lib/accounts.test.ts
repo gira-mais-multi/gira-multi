@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 	logOut: vi.fn(),
 	refreshInFlight: null as Promise<unknown> | null,
 	statusInFlight: null as Promise<unknown> | null,
+	refreshTripStatus: vi.fn(async () => null),
 	remainingCredit: vi.fn(async () => ({ remainingCredit: 4.5 })),
 	subscriptionUsage: vi.fn(async () => [] as unknown[]),
 }));
@@ -50,7 +51,7 @@ vi.mock('$lib/account', async () => {
 });
 vi.mock('$lib/trip', async () => {
 	const { writable } = await import('svelte/store');
-	return { currentTrip: writable(null), tripRating: writable({ currentRating: null }), DEBUG_TRIP_CODE: 'DEBUG-TRIP', tripStatusInFlight: () => mocks.statusInFlight };
+	return { currentTrip: writable(null), tripRating: writable({ currentRating: null }), DEBUG_TRIP_CODE: 'DEBUG-TRIP', tripStatusInFlight: () => mocks.statusInFlight, refreshTripStatus: mocks.refreshTripStatus };
 });
 vi.mock('$lib/gira-api/backend-sync', () => ({ stopBackendSync: mocks.stopBackendSync }));
 vi.mock('$lib/error-reporting', () => ({ reportApiError: vi.fn() }));
@@ -287,6 +288,14 @@ describe('addAccount', () => {
 		expect(get(account.token)).toMatchObject({ userId: 2 });
 	});
 
+	it('adds nothing when the rider backed out before the login came through', async () => {
+		const { accounts } = await setup([ALICE], ALICE);
+		mocks.loginWithEmel.mockResolvedValue(session(2, BOB.email));
+		expect(await accounts.addAccount(BOB.email, BOB.password, () => false)).toBe(0);
+		expect(get(accounts.savedAccounts)).toEqual([ALICE]);
+		expect(accounts.activeEmail()).toBe(ALICE.email);
+	});
+
 	it('returns 100 for wrong credentials and saves nothing', async () => {
 		const { accounts } = await setup([ALICE], ALICE);
 		mocks.loginWithEmel.mockRejectedValue(new InvalidCredentialsError('rejected', null));
@@ -325,9 +334,40 @@ describe('removeAccount', () => {
 		expect(get(accounts.savedAccounts)).toHaveLength(2);
 	});
 
+	it('moves on past a saved account whose password no longer works', async () => {
+		const carol = { ...BOB, email: 'carol@example.com', userId: 3, refreshToken: 'carol-refresh' };
+		const { account, accounts } = await setup([ALICE, { ...BOB, refreshToken: null }, carol], ALICE);
+		mocks.loginWithEmel.mockRejectedValue(new InvalidCredentialsError('rejected', null));
+		mocks.refreshVaimooSession.mockResolvedValue(session(3, carol.email));
+
+		expect(await accounts.removeAccount(ALICE.email)).toBe('ok');
+		expect(get(accounts.savedAccounts).map(saved => saved.email)).toEqual([BOB.email, carol.email]);
+		expect(get(account.userCredentials)?.email).toBe(carol.email);
+	});
+
+	it('logs out when no other saved account can log in, and keeps those saved', async () => {
+		const { account, accounts } = await setup([ALICE, { ...BOB, refreshToken: null }], ALICE);
+		mocks.loginWithEmel.mockRejectedValue(new InvalidCredentialsError('rejected', null));
+
+		expect(await accounts.removeAccount(ALICE.email)).toBe('ok');
+		expect(get(accounts.savedAccounts).map(saved => saved.email)).toEqual([BOB.email]);
+		expect(get(account.userCredentials)).toBeNull();
+	});
+
+	it('removes the account it was asked to, even once a switch has made another one active', async () => {
+		const { account, accounts } = await setup([ALICE, BOB], ALICE);
+		mocks.refreshVaimooSession.mockResolvedValue(session(2, BOB.email));
+		const asked = accounts.activeEmail()!;
+		await accounts.switchAccount(BOB.email);
+
+		expect(await accounts.removeAccount(asked)).toBe('ok');
+		expect(get(accounts.savedAccounts).map(saved => saved.email)).toEqual([BOB.email]);
+		expect(get(account.userCredentials)?.email).toBe(BOB.email);
+	});
+
 	it('logs out when removing the last account', async () => {
 		const { account, accounts } = await setup([ALICE], ALICE);
-		expect(await accounts.signOutActive()).toBe('ok');
+		expect(await accounts.removeAccount(ALICE.email)).toBe('ok');
 		expect(mocks.logOut).toHaveBeenCalled();
 		expect(get(account.token)).toBeNull();
 		expect(get(accounts.savedAccounts)).toEqual([]);
@@ -411,6 +451,60 @@ describe('a switch while the previous account is busy', () => {
 		expect(await switching).toBe('ok');
 
 		expect(get(trip.currentTrip)).toBeNull();
+	});
+
+	it('waits for a trip check that starts while the new account\'s balance loads', async () => {
+		const { trip, accounts } = await setup([ALICE, BOB], ALICE);
+		mocks.refreshVaimooSession.mockResolvedValue(session(2, BOB.email));
+		let finish!: () => void;
+		mocks.remainingCredit.mockImplementationOnce(async () => {
+			finish = underWay('statusInFlight', () => trip.currentTrip.set({ code: 'alice-trip', confirmed: true } as never));
+			return { remainingCredit: 1 };
+		});
+
+		const switching = accounts.switchAccount(BOB.email);
+		await new Promise(resolve => setTimeout(resolve, 10));
+		expect(accounts.activeEmail()).toBe(ALICE.email);
+		finish();
+		expect(await switching).toBe('ok');
+		expect(get(trip.currentTrip)).toBeNull();
+	});
+
+	it('keeps the new account\'s session when the previous one\'s refresh lands after the switch', async () => {
+		const { account, accounts } = await setup([ALICE, BOB], ALICE);
+		mocks.refreshVaimooSession.mockResolvedValue(session(2, BOB.email));
+		await accounts.switchAccount(BOB.email);
+
+		account.token.set(tokenFor(1, 'alice-late'));
+		expect(get(account.token)).toMatchObject({ userId: 2, refreshToken: 'refresh-2-new' });
+		expect(get(accounts.savedAccounts)[1].refreshToken).toBe('refresh-2-new');
+	});
+
+	it('checks the new account\'s trip again after a late check of the previous one', async () => {
+		const { accounts } = await setup([ALICE, BOB], ALICE);
+		mocks.refreshVaimooSession.mockResolvedValue(session(2, BOB.email));
+		vi.useFakeTimers();
+		try {
+			const finish = underWay('statusInFlight', () => {});
+			const switching = accounts.switchAccount(BOB.email);
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(await switching).toBe('ok');
+			expect(mocks.refreshTripStatus).not.toHaveBeenCalled();
+			finish();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(mocks.refreshTripStatus).toHaveBeenCalledOnce();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('changes nothing when the rider backs out while it loads', async () => {
+		const { account, accounts } = await setup([ALICE, BOB], ALICE);
+		mocks.refreshVaimooSession.mockResolvedValue(session(2, BOB.email));
+		expect(await accounts.switchAccount(BOB.email, () => false)).toBe('cancelled');
+		expect(get(account.token)).toMatchObject({ userId: 1 });
+		expect(accounts.activeEmail()).toBe(ALICE.email);
+		expect(get(accounts.switchingTo)).toBeNull();
 	});
 
 	it('stops waiting after ten seconds', async () => {

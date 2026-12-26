@@ -1,13 +1,13 @@
 // Gira+ Multi: several saved accounts and switching between them. The active account still lives in
 // $lib/account exactly as upstream keeps it (one token, one set of credentials); this module keeps the
 // others next to it and swaps them in, so upstream's login and token refresh code stays untouched.
-import { accountInfo, logOut, refreshAccountInfo, token, tokenRefreshInFlight, updateUserInfo, user, userCredentials } from '$lib/account';
+import { accountInfo, logOut, refreshAccountInfo, token, tokenRefreshInFlight, updateUserInfo, user, userCredentials, type Token } from '$lib/account';
 import { accountSnapshotFor, forgetSnapshot, knownSnapshot, loadSnapshots, rememberSnapshot } from '$lib/account-snapshot';
 import { reportApiError } from '$lib/error-reporting';
 import { stopBackendSync } from '$lib/gira-api/backend-sync';
 import type { AccountSnapshot } from '$lib/gira-api/models';
 import { setGhostTripHandler, setTripDockedListener } from '$lib/ghost-trip';
-import { currentTrip, DEBUG_TRIP_CODE, tripRating, tripStatusInFlight } from '$lib/trip';
+import { currentTrip, DEBUG_TRIP_CODE, refreshTripStatus, tripRating, tripStatusInFlight } from '$lib/trip';
 import { setActiveTripRefusalHandler } from '$lib/unlock-fallback';
 import { startupLogin, type StartupLogin } from '$lib/startup-login';
 import { InvalidCredentialsError, loginWithEmel, refreshVaimooSession } from '$lib/vaimoo-api/client';
@@ -26,7 +26,8 @@ export type SavedAccount = {
 	refreshToken: string | null;
 };
 
-export type SwitchResult = 'ok' | 'invalid-credentials' | 'failed';
+/** 'cancelled': the rider backed out while it loaded, so nothing changed. */
+export type SwitchResult = 'ok' | 'invalid-credentials' | 'failed' | 'cancelled';
 
 export type AccountPickerRequest = {
 	reason: 'switch' | 'active-trip' | 'ghost-trip';
@@ -192,12 +193,20 @@ async function start() {
 	// Keep the active account's entry current: added on its first successful login, then its rotating
 	// refresh token and its name tracked as they change. The stores change one at a time during a login or
 	// a switch, so only matching pieces are taken.
+	let lastToken: Token | null = null;
 	const trackActive = () => {
 		const credentials = get(userCredentials);
 		const current = get(token);
+		if (!current) lastToken = null;
 		if (!credentials || !current) return;
 		const saved = get(savedAccounts).find(account => sameEmail(account.email, credentials.email));
-		if (saved?.userId != null && saved.userId !== current.userId) return;
+		if (saved?.userId != null && saved.userId !== current.userId) {
+			// A late refresh for the account left before it finished: the active account keeps its own session, or the
+			// app would show one account and unlock with the other. (During a switch the stores change one by one.)
+			if (!activating && lastToken?.userId === saved.userId) token.set(lastToken);
+			return;
+		}
+		lastToken = current;
 		const profile = get(user);
 		upsert({
 			email: credentials.email,
@@ -252,7 +261,9 @@ const inFlight = () => [tokenRefreshInFlight(), tripStatusInFlight()].filter(req
 
 /**
  * Wait for a token refresh or trip check of the current account that is already under way: finishing after the
- * switch, it would put the previous account's session or trip back. Gives up after SETTLE_TIMEOUT_MS.
+ * switch, it would put the previous account's session or trip back. Gives up after SETTLE_TIMEOUT_MS; what still
+ * answers after that is dropped (account.ts, trip.ts and trackActive check whose it is). Has to be the last wait
+ * before a switch, since Gira+ starts these on its own timers.
  */
 async function settleActiveSession() {
 	const deadline = Date.now() + SETTLE_TIMEOUT_MS;
@@ -282,12 +293,16 @@ let activating = false;
  * snapshot was just loaded; any other is refreshed afterwards.
  */
 function activate(account: SavedAccount, session: VaimooSession, snapshot: AccountSnapshot | null = null, fresh = snapshot !== null) {
+	const leaving = activeEmail(), leavingInfo = get(accountInfo), lateTripCheck = tripStatusInFlight();
+	if (leaving && leavingInfo && !sameEmail(leaving, account.email)) rememberSnapshot(leaving, leavingInfo);
 	activating = true;
 	try {
 		swapIn(account, session, snapshot, fresh);
 	} finally {
 		activating = false;
 	}
+	// The new account's first trip check joined the previous account's, whose answer is dropped: check again after it
+	if (lateTripCheck) void lateTripCheck.catch(() => null).then(() => refreshTripStatus('account-switch'));
 }
 
 /** With a snapshot loaded beforehand, the profile's pass and balance change together with the name, without a gap. */
@@ -319,8 +334,11 @@ function swapIn(account: SavedAccount, session: VaimooSession, snapshot: Account
 	});
 }
 
-/** Switch to a saved account. Nothing changes unless the new account's session is ready. */
-export async function switchAccount(email: string): Promise<SwitchResult> {
+/**
+ * Switch to a saved account. Nothing changes unless the new account's session is ready and the switch is still
+ * `wanted` by then.
+ */
+export async function switchAccount(email: string, wanted = () => true): Promise<SwitchResult> {
 	const target = get(savedAccounts).find(account => sameEmail(account.email, email));
 	if (!target || get(switchingTo)) return 'failed';
 	switchingTo.set(target.email);
@@ -335,11 +353,11 @@ export async function switchAccount(email: string): Promise<SwitchResult> {
 		}
 		upsert({ email: target.email, userId: session.userId, refreshToken: session.refreshToken });
 		const recent = knownSnapshot(target.email, SNAPSHOT_REUSE_MS);
-		// Load the pass and balance meanwhile, unless they were seen recently; without them the switch still happens and
+		// Load the pass and balance first, unless they were seen recently; without them the switch still happens and
 		// loads them afterwards
-		const [snapshot] = await Promise.all([recent ? null : preloadSnapshot(session), settleActiveSession()]);
-		const leaving = activeEmail(), leavingInfo = get(accountInfo);
-		if (leaving && leavingInfo) rememberSnapshot(leaving, leavingInfo);
+		const snapshot = recent ? null : await preloadSnapshot(session);
+		await settleActiveSession();
+		if (!wanted()) return 'cancelled';
 		activate(target, session, snapshot ?? recent, snapshot !== null);
 		return 'ok';
 	} finally {
@@ -347,8 +365,11 @@ export async function switchAccount(email: string): Promise<SwitchResult> {
 	}
 }
 
-/** Log in to an account and make it the active one: 0 on success, 100 for wrong credentials, like login(). Throws on network trouble. */
-export async function addAccount(email: string, password: string): Promise<number> {
+/**
+ * Log in to an account and make it the active one: 0 on success, 100 for wrong credentials, like login(). Throws on
+ * network trouble. Nothing is added when it's no longer `wanted` once the login is through.
+ */
+export async function addAccount(email: string, password: string, wanted = () => true): Promise<number> {
 	let session: VaimooSession;
 	try {
 		session = await loginWithEmel(email, password);
@@ -357,29 +378,29 @@ export async function addAccount(email: string, password: string): Promise<numbe
 		void reportApiError('login_error', error, { source: 'add-account' });
 		throw error;
 	}
+	await settleActiveSession();
+	if (!wanted()) return 0;
 	upsert({ email, password, userId: session.userId, refreshToken: session.refreshToken });
 	const account = get(savedAccounts).find(saved => sameEmail(saved.email, email));
-	if (account) {
-		await settleActiveSession();
-		activate(account, session);
-	}
+	if (account) activate(account, session);
 	return 0;
 }
 
 /**
- * Remove an account from this phone. Removing the active one switches to another saved account first;
- * if that switch fails nothing is removed, and with no other account left it logs out as upstream does.
+ * Remove an account from this phone. Removing the active one switches to another saved account first, the next one
+ * whose login still works; if there's no connection nothing is removed, and with no other account left that can log in
+ * it logs out as upstream does (the others stay saved).
  */
 export async function removeAccount(email: string): Promise<SwitchResult> {
 	const active = activeEmail();
 	if (active && sameEmail(active, email)) {
-		const next = otherAccounts()[0];
-		if (next) {
-			const result = await switchAccount(next.email);
-			if (result !== 'ok') return result;
-		} else {
-			await logOut();
+		let result: SwitchResult = 'invalid-credentials';
+		for (const next of otherAccounts()) {
+			result = await switchAccount(next.email);
+			if (result !== 'invalid-credentials') break;
 		}
+		if (result === 'invalid-credentials') await logOut();
+		else if (result !== 'ok') return result;
 	}
 	savedAccounts.update(accounts => accounts.filter(account => !sameEmail(account.email, email)));
 	forgetSnapshot(email);
@@ -387,14 +408,4 @@ export async function removeAccount(email: string): Promise<SwitchResult> {
 	if (main && sameEmail(main, email)) mainAccount.set(null);
 	if (tripAccount && sameEmail(tripAccount, email)) setTripAccount(null);
 	return 'ok';
-}
-
-/** The profile page's exit button: remove the active account, moving on to the next saved one if there is one. */
-export async function signOutActive(): Promise<SwitchResult> {
-	const active = activeEmail();
-	if (!active) {
-		await logOut();
-		return 'ok';
-	}
-	return removeAccount(active);
 }

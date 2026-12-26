@@ -6,6 +6,7 @@
 	import { mainAccount, otherAccounts, sameEmail, savedAccounts, switchAccount, switchingTo, tripInProgress, type AccountPickerRequest } from '$lib/accounts';
 	import AccountLabels from '$lib/components/AccountLabels.svelte';
 	import MainCaption from '$lib/components/MainCaption.svelte';
+	import { dialogOpen } from '$lib/dialog-back';
 	import { onMount } from 'svelte';
 	import { t } from '$lib/translations';
 	import { currentTrip } from '$lib/trip';
@@ -34,7 +35,10 @@
 	async function choose(email: string) {
 		stopAccountLabels();
 		error = '';
-		const result = await switchAccount(email);
+		// Cancelled (Cancel, the X, a tap outside or back) before the switch went through: no switch, and no unlock after it
+		const mine = dismiss;
+		const result = await switchAccount(email, () => dialogOpen(mine));
+		if (result === 'cancelled') return;
 		if (result === 'ok') {
 			dismiss();
 			await request.retry?.();

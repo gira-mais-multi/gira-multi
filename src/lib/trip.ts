@@ -114,7 +114,9 @@ export async function recoverRecentTripRating(): Promise<void> {
 	if (get(currentTrip) || get(tripRating).currentRating) return;
 	if (ratingRecoveryRequest) return ratingRecoveryRequest;
 	ratingRecoveryRequest = (async () => {
+		const userId = get(token)?.userId;
 		const [latest] = await getTripHistory(1, 1);
+		if (get(token)?.userId !== userId) return; // Gira+ Multi: another account's trip, switched meanwhile
 		if (!latest?.id || !latest.bikeId || !Number.isFinite(latest.endedAt.getTime())) return;
 		const ageMs = Date.now() - latest.endedAt.getTime();
 		if (ageMs < 0 || ageMs > RECENT_RATING_WINDOW_MS) return;
@@ -157,9 +159,11 @@ export async function refreshTripStatus(source = 'unspecified'): Promise<ServerA
 		return statusRequest;
 	}
 	logTripLifecycle('refresh-started', { source, localTrip: tripSummary(get(currentTrip)) });
+	const userId = get(token)?.userId;
 	statusRequest = getActiveTrip();
 	try {
 		const serverTrip = await statusRequest;
+		if (get(token)?.userId !== userId) return null; // Gira+ Multi: another account's trip, switched meanwhile
 		const localTrip = get(currentTrip);
 		logTripLifecycle('refresh-result', {
 			source,

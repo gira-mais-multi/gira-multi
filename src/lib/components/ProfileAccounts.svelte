@@ -2,9 +2,9 @@
 	// Gira+ Multi: the accounts on the profile page: the dots under the header, the empty profile past the last account
 	// (to add one), and the questions that switching and the exit button ask. The header's own swipe is in
 	// $lib/profile-accounts.
-	import { userCredentials } from '$lib/account';
+	import { logOut, userCredentials } from '$lib/account';
 	import { knownSnapshot } from '$lib/account-snapshot';
-	import { addAccount, mainAccount, otherAccounts, sameEmail, savedAccounts, signOutActive, switchAccount, switchingTo, tripInProgress, type SwitchResult } from '$lib/accounts';
+	import { addAccount, mainAccount, removeAccount, sameEmail, savedAccounts, switchAccount, switchingTo, tripInProgress, type SwitchResult } from '$lib/accounts';
 	import Login from '$lib/components/Login.svelte';
 	import MainCaption from '$lib/components/MainCaption.svelte';
 	import Metric from '$lib/components/Metric.svelte';
@@ -15,6 +15,7 @@
 	import IconPlus from '@tabler/icons-svelte/icons/plus';
 	import IconTicket from '@tabler/icons-svelte/icons/ticket';
 	import { onMount, type Snippet } from 'svelte';
+	import { get } from 'svelte/store';
 	import { fade, fly } from 'svelte/transition';
 
 	let { onclose }: { onclose: () => void } = $props();
@@ -55,6 +56,7 @@
 	// A question as a promise: true when confirmed, false when cancelled or dismissed by a tap outside it
 	let answer: ((confirmed: boolean) => void) | null = null;
 	function ask(snippet: Snippet<[dismiss: () => void]>) {
+		if (answer) return Promise.resolve(false); // one question at a time
 		return new Promise<boolean>(resolve => {
 			answer = resolve;
 			enqueueDialog(snippet);
@@ -67,7 +69,8 @@
 		dismiss();
 	}
 	function unanswered(_node: HTMLElement) {
-		return { destroy: () => reply(() => {}, false) };
+		const mine = answer; // an answered question fades out, and by then the next one may be waiting
+		return { destroy: () => { if (answer === mine) reply(() => {}, false); } };
 	}
 
 	async function swipe(direction: 1 | -1) {
@@ -91,29 +94,60 @@
 		pendingAccount.set({ email, name, snapshot: knownSnapshot(email), direction });
 		const result = await switchAccount(email);
 		if (result !== 'ok') {
-			showError(result, email);
+			if (result === 'invalid-credentials') void offerRemoval(email);
+			else showError(result, email);
 			if (fromNew) newAccountPage.set(true);
 		}
 		pendingAccount.set(null);
 		return result === 'ok';
 	}
 
+	/** An account whose password no longer works can't be opened to remove it there, so it's offered here. */
+	async function offerRemoval(email: string) {
+		removing = email;
+		if (await ask(confirmRejected)) await removeAccount(email);
+	}
+
 	async function signOut() {
+		// While a switch loads, the account on screen and the active one differ
+		if ($switchingTo !== null || answer) return;
 		const email = $userCredentials?.email;
 		if (email) {
 			removing = email;
 			if (!await ask(confirmRemove)) return;
 		}
-		const next = otherAccounts()[0]?.email;
 		// With no other account it logs out, and the profile page has nothing to show once logged out
-		if (!next) onclose();
-		const result = await signOutActive();
-		if (result !== 'ok') showError(result, next ?? email ?? '');
+		if ($savedAccounts.length < 2) onclose();
+		// The account the question named, whichever is active by now
+		const result = email ? await removeAccount(email) : await logOut().then(() => 'ok' as const);
+		if (result !== 'ok') showError(result, email ?? '');
+		else if (!get(userCredentials)) onclose();
+	}
+
+	/** The trip stops being tracked once another account is added and opened, so ask as a switch does. */
+	async function startAdding() {
+		if (tripInProgress() && !await ask(confirmSwitch)) return;
+		adding = true;
+	}
+
+	/** Bumped when the add-account screen closes, so a login still on its way then adds nothing. */
+	let addAttempt = 0;
+	function stopAdding() {
+		adding = false;
+		addAttempt++;
+	}
+
+	/** Android's back on the profile page: true when it closed the add-account screen. */
+	function back() {
+		if (!adding) return false;
+		stopAdding();
+		return true;
 	}
 
 	onMount(() => {
-		const unregister = registerProfileAccounts({ swipe, signOut });
+		const unregister = registerProfileAccounts({ swipe, signOut, back });
 		return () => {
+			addAttempt++;
 			unregister();
 			newAccountPage.set(false);
 			pendingAccount.set(null);
@@ -121,8 +155,10 @@
 	});
 
 	async function onlogin(email: string, password: string) {
-		const code = await addAccount(email, password);
-		if (code === 0) {
+		const attempt = addAttempt;
+		const wanted = () => attempt === addAttempt;
+		const code = await addAccount(email, password, wanted);
+		if (code === 0 && wanted()) {
 			adding = false;
 			newAccountPage.set(false);
 		}
@@ -155,6 +191,17 @@
 	</div>
 {/snippet}
 
+{#snippet confirmRejected(dismiss: () => void)}
+	<div use:unanswered class="w-[340px] max-w-md mx-auto p-6 bg-background rounded-2xl shadow-lg text-left flex flex-col gap-3">
+		<h1 class="text-lg font-semibold text-info">{$t('multi_rejected_title')}</h1>
+		<div class="text-sm text-label">{$t('multi_rejected_message', { email: removing })}</div>
+		<div class="flex justify-end gap-5 mt-1 font-bold">
+			<button class="text-label" onclick={() => reply(dismiss, false)}>{$t('multi_not_now')}</button>
+			<button class="text-warning" onclick={() => reply(dismiss, true)}>{$t('multi_remove_button')}</button>
+		</div>
+	</div>
+{/snippet}
+
 {#if $newAccountPage}
 	<div in:fly={{ x: 100, duration: 180 }} class="flex flex-col justify-center items-center w-full gap-6 {dragging ? '' : 'transition-transform'}"
 		style:transform={panelX ? `translateX(${panelX}px)` : null}
@@ -178,7 +225,7 @@
 			<div class="font-bold text-label text-3xl text-center leading-none">{$t('multi_new_account_title')}</div>
 			<div class="text-sm font-medium text-label">{$t('multi_new_account_subtext')}</div>
 		</div>
-		<button class="w-56 h-12 rounded-lg bg-primary text-background font-bold" onclick={() => adding = true}>{$t('multi_sign_in')}</button>
+		<button class="w-56 h-12 rounded-lg bg-primary text-background font-bold" onclick={startAdding}>{$t('multi_sign_in')}</button>
 	</div>
 {/if}
 
@@ -222,6 +269,6 @@
 
 {#if adding}
 	<div transition:fade={{ duration: 150 }} class="fixed inset-0 z-50 bg-background flex items-center justify-center">
-		<Login title={$t('multi_add_account_title')} {onlogin} oncancel={() => adding = false} />
+		<Login title={$t('multi_add_account_title')} {onlogin} oncancel={stopAdding} />
 	</div>
 {/if}

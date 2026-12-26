@@ -3,7 +3,7 @@
 	import ProfileAccounts from '$lib/components/ProfileAccounts.svelte';
 	import BakerEntry from '$lib/components/BakerEntry.svelte'; // Gira+ Multi
 	import ProfileMainCaption from '$lib/components/ProfileMainCaption.svelte';
-	import { newAccountPage, profileHeader, requestSignOut } from '$lib/profile-accounts';
+	import { newAccountPage, profileBack, profileHeader, requestSignOut } from '$lib/profile-accounts';
 	import Metric from '$lib/components/Metric.svelte';
 	import ProfileMenuEntry from '$lib/components/ProfileMenuEntry.svelte';
 	import ServiceWarningDialog from '$lib/components/ServiceWarningDialog.svelte';
@@ -40,6 +40,7 @@
 
 	onMount(() => {
 		App.addListener('backButton', () => {
+			if (profileBack()) return; // Gira+ Multi: a popup or the add-account screen closes first
 			if (openPage !== null) openPage = null;
 			else onclose();
 		}).then(l => backListener = l);

@@ -6,6 +6,7 @@ import { userCredentials } from '$lib/account';
 import type { AccountSnapshot } from '$lib/gira-api/models';
 import { mainAccount, sameEmail, savedAccounts } from '$lib/accounts';
 import { bakerTap } from '$lib/bolacha';
+import { closeTopDialog } from '$lib/dialog-back';
 import TascaBoard from '$lib/components/TascaBoard.svelte';
 import { hold } from '$lib/hold';
 import { SIDEWAYS_COMMIT_PX, swipeSideways } from '$lib/swipe';
@@ -37,6 +38,8 @@ type Handlers = {
 	/** Carry out a swipe; resolves to whether the page changed. */
 	swipe: (direction: 1 | -1) => Promise<boolean>,
 	signOut: () => void,
+	/** Android's back; true when it closed something of the accounts'. */
+	back: () => boolean,
 };
 let handlers: Handlers | null = null;
 
@@ -52,6 +55,9 @@ export const profileSwipe = (direction: 1 | -1) => handlers?.swipe(direction) ??
 
 /** The profile page's exit button: asks, then removes the account on screen. */
 export const requestSignOut = () => handlers?.signOut();
+
+/** Android's back with the profile open: the popup on top first, then the add-account screen. True when used up here. */
+export const profileBack = () => closeTopDialog() || (handlers?.back() ?? false);
 
 /** Make the active account the main one, or stop it being main. Only with more than one account, where it matters. */
 export function toggleMain() {

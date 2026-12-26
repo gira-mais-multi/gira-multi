@@ -5,14 +5,14 @@
 	import { SLOT_ICONS } from '$lib/components/FavouriteIcon.svelte';
 	import { cancelPick, favouriteLabel, pick, pickNudge } from '$lib/favourites';
 	import { t } from '$lib/translations';
-	import { keyboard } from '$lib/ui.svelte';
+	import { keyboard, safeInsets } from '$lib/ui.svelte';
 	import IconPlus from '@tabler/icons-svelte/icons/plus';
 	import IconReplace from '@tabler/icons-svelte/icons/replace';
 	import IconRoute from '@tabler/icons-svelte/icons/route';
 	import IconX from '@tabler/icons-svelte/icons/x';
 	import { fly } from 'svelte/transition';
 
-	let { top }: { top: number } = $props();
+	let { top, left = 0 }: { top: number, left?: number } = $props();
 
 	const Icon = $derived(!$pick ? null : $pick.kind === 'add' ? IconPlus : $pick.kind === 'move' ? IconReplace : $pick.kind === 'from' ? IconRoute : SLOT_ICONS[$pick.kind]);
 	const title = $derived.by(() => {
@@ -38,8 +38,8 @@
 <!-- hidden while the search is open: its list has its own "Choosing…" line -->
 {#if $pick && Icon && !keyboard.visible}
 	<div transition:fly={{ y: -12, duration: 200 }} role="status"
-		class="fixed z-[25] left-4 right-[76px] flex items-center gap-3 pl-4 pr-1 py-1.5 bg-background dark:bg-background-secondary rounded-2xl"
-		style:top="{top}px" style:box-shadow="0px 0px 20px 0px var(--color-shadow)">
+		class="fixed z-[25] flex items-center gap-3 pl-4 pr-1 py-1.5 bg-background dark:bg-background-secondary rounded-2xl"
+		style:top="{top}px" style:left="{left + 16}px" style:right="{76 + $safeInsets.right}px" style:box-shadow="0px 0px 20px 0px var(--color-shadow)">
 		<Icon class="text-primary shrink-0" size={20} stroke={2} />
 		<div class="min-w-0 grow leading-tight">
 			<div class="text-sm font-semibold text-info truncate">{title}</div>

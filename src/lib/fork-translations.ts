@@ -181,6 +181,14 @@ export const forkTranslations = {
 		en: 'Couldn\'t switch account. Check your connection and try again.',
 		pt: 'Não foi possível mudar de conta. Verifique a ligação e tente novamente.',
 	},
+	multi_rejected_title: {
+		en: 'Couldn\'t log in',
+		pt: 'Não foi possível entrar',
+	},
+	multi_rejected_message: {
+		en: 'The password of {{email}} was rejected. If it changed, add the account again with the new one. You can also remove it from this phone.',
+		pt: 'A palavra-passe de {{email}} foi rejeitada. Se mudou, adicione a conta novamente com a nova. Também pode removê-la deste telemóvel.',
+	},
 	multi_remove_title: {
 		en: 'Remove account?',
 		pt: 'Remover conta?',
@@ -210,8 +218,8 @@ export const forkTranslations = {
 		pt: 'Procurar mais atrás',
 	},
 	multi_trip_button: {
-		en: 'Not your trip? Switch account',
-		pt: 'Não é a sua viagem? Mudar de conta',
+		en: 'Not your trip?\nSwitch account',
+		pt: 'Não é a sua viagem?\nMudar de conta',
 	},
 	multi_fav_home: {
 		en: 'Home',

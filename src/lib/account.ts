@@ -232,14 +232,16 @@ export async function updateUserInfo() {
 	const session = currentSession();
 	if (!session) return;
 	const response = await getVaimooUser(session);
+	if (get(token)?.userId !== session.userId) return; // Gira+ Multi: the account was switched meanwhile
 	const email = response.email ?? '';
 	const name = [response.firstName, response.lastName].filter(Boolean).join(' ') || response.userName || email;
 	user.set({ email, name });
 }
 
 export async function refreshAccountInfo() {
+	const userId = get(token)?.userId;
 	const snapshot = await getAccountSnapshot();
-	accountInfo.set(snapshot);
+	if (get(token)?.userId === userId) accountInfo.set(snapshot); // Gira+ Multi: unless the account was switched meanwhile
 	return snapshot;
 }
 

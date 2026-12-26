@@ -5,7 +5,6 @@
 	// pill the way Gira+'s times strip hangs below it, so the two read as one card. One hook line in SearchBar.svelte.
 	import { focusSearchBar } from '$lib/components/SearchBar.svelte';
 	import { pick } from '$lib/favourites';
-	import type { SearchHistoryEntry } from '$lib/search-history';
 	import { chooseStart, endPlan, planFrom } from '$lib/plan';
 	import { currentRoute, routeDestination } from '$lib/routing';
 	import { t } from '$lib/translations';
@@ -22,20 +21,6 @@
 		chooseStart();
 		focusSearchBar('');
 	}
-
-	// The search opens empty for the start (it shows the destination's name otherwise), and gets the name back if the
-	// choosing is cancelled; a chosen start re-plans the destination, which puts the name back by itself
-	/** The start when choosing began, to tell a cancelled choice (nothing changed) from a chosen one. */
-	let startBefore: SearchHistoryEntry | null | undefined;
-	$effect(() => {
-		const choosing = $pick?.kind === 'from';
-		const from = $planFrom;
-		if (choosing && startBefore === undefined) startBefore = from;
-		if (!choosing && startBefore !== undefined) {
-			if (from === startBefore) focusSearchBar($routeDestination?.name ?? '', false);
-			startBefore = undefined;
-		}
-	});
 </script>
 
 {#if shown && $planFrom}

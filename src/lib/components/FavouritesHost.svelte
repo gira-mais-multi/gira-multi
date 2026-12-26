@@ -11,14 +11,15 @@
 <script lang="ts">
 	// Gira+ Multi: opens the favourites sheet when a station title, search result, recent search or favourite is held
 	// (or a pick needs confirming), shows the "saved" notice, and ends choosing a place after a long time in the background.
+	import { token } from '$lib/account';
 	import FavouriteSheet from '$lib/components/FavouriteSheet.svelte';
 	import PickReminder from '$lib/components/PickReminder.svelte';
 	import DockNotesHost from '$lib/components/DockNotesHost.svelte';
 	import TripResume from '$lib/components/TripResume.svelte';
 	import { selectedStation } from '$lib/map.svelte';
-	import { currentRoute } from '$lib/routing';
+	import { currentRoute, routeDestination } from '$lib/routing';
 	import { currentTrip } from '$lib/trip';
-	import { dismissSearchBar } from '$lib/components/SearchBar.svelte';
+	import { dismissSearchBar, focusSearchBar } from '$lib/components/SearchBar.svelte';
 	import { favouriteLabel, favouriteMenu, favouriteNotice, favouriteSheetOpen, pick, type FavouriteMenuRequest } from '$lib/favourites';
 	import { t } from '$lib/translations';
 	import IconCircleCheck from '@tabler/icons-svelte/icons/circle-check';
@@ -27,7 +28,8 @@
 	import { onDestroy, onMount } from 'svelte';
 
 	/** Where Gira+'s search bar ends, with room for its route strip (the page's own `searchBarBottom`). */
-	let { searchBarBottom }: { searchBarBottom: number } = $props();
+	/** `left`: the width a landscape trip's panel takes, so the lines sit beside it. */
+	let { searchBarBottom, left = 0 }: { searchBarBottom: number, left?: number } = $props();
 	// The strip below the search bar only shows with a route outside a trip; without it, sit just under the bar
 	const ROUTE_STRIP_PX = 40;
 	const below = $derived(searchBarBottom - ($currentRoute != null && $currentTrip == null ? 0 : ROUTE_STRIP_PX) + 8);
@@ -70,8 +72,18 @@
 		let leftAt: number | null = null;
 		// Choosing starts with the map clear (an open station sheet would hide it and swallow the hold), and ends when a
 		// trip starts or ends, so a hold meant as "go there" on the next ride can't move a favourite
+		// The search opens empty (or takes what's typed) for the choice, so it gets the destination's name back after it
+		let choosing = false;
 		const stopPickWatch = pick.subscribe(current => {
 			if (current) selectedStation.set(null);
+			else if (choosing) focusSearchBar($routeDestination?.name ?? '', false);
+			choosing = current !== null;
+		});
+		// Logged out: nothing left to choose or save over the login screen
+		const stopTokenWatch = token.subscribe(session => {
+			if (session !== null) return;
+			cancelPick();
+			dismiss();
 		});
 		let riding = $currentTrip != null;
 		const stopTripWatch = currentTrip.subscribe(trip => {
@@ -86,6 +98,7 @@
 		return () => {
 			close = null;
 			stopPickWatch();
+			stopTokenWatch();
 			stopTripWatch();
 			listener.then(l => l?.remove());
 		};
@@ -110,7 +123,7 @@
 	{/key}
 {/if}
 
-<PickReminder top={below} />
-<TripResume top={below} />
+<PickReminder top={below} {left} />
+<TripResume top={below} {left} />
 <!-- The station menu's dock notes, kept here so Gira+'s page needs no other hook -->
 <DockNotesHost />

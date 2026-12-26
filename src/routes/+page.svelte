@@ -39,6 +39,7 @@
 	import DockCheck from '$lib/components/DockCheck.svelte';
 	import { dockCheck } from '$lib/dock-check';
 	import { closeAccountMenu } from '$lib/account-menu';
+	import { closeTopDialog } from '$lib/dialog-back';
 	import { tripBack } from '$lib/trip-guard';
 
 	let backListener: PluginListenerHandle;
@@ -79,7 +80,7 @@
 		});
 
 		App.addListener('backButton', () => {
-			if (!profileOpen && !closeAccountMenu() && !closeFavouriteSheet()) {
+			if (!profileOpen && !closeTopDialog() && !closeAccountMenu() && !closeFavouriteSheet()) {
 				if (dismissSearchBar()) {
 				// just unfocus the search bar
 				} else if ($selectedStation != null) {
@@ -114,7 +115,7 @@
 
 	{#if $currentTrip !== null}
 		<TripStatus bind:height={tripStatusHeight} bind:width={tripStatusWidth} />
-		<Floating left={tripStatusWidth + 20} y={innerHeight} bottom offset={20}>
+		<Floating left={tripStatusWidth + 20} y={innerHeight} bottom offset={Math.max(20, $safeInsets.bottom) + 44} class="z-[3]"><!-- above the map credits, which open over the map's bottom edge -->
 			<TripAccountButton />
 		</Floating>
 		<Floating right={20} y={innerHeight} bottom offset={Math.max(20, $safeInsets.bottom) + 60}><TripRotate /></Floating><!-- Gira+ Multi: above the location button -->
@@ -163,7 +164,7 @@
 	{/if}
 	<Dialog />
 	<AccountPickerHost />
-	<FavouritesHost {searchBarBottom} />
+	<FavouritesHost {searchBarBottom} left={tripStatusWidth} />
 	<AccountMenu />
 </div>
 
